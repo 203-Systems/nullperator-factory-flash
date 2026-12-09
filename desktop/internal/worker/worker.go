@@ -63,12 +63,17 @@ type SlotView struct {
 	BatteryResult   string  `json:"battery_result"`
 	BatteryVoltage  float64 `json:"battery_voltage"`
 	BatteryCharge   string  `json:"battery_charge"`
+	BatteryReason   string  `json:"battery_reason"`
 	ImuResult       string  `json:"imu_result"`
 	ImuAccelG       float64 `json:"imu_accel_g"`
 	ImuGyroDps      float64 `json:"imu_gyro_dps"`
+	ImuPeakGyroDps  float64 `json:"imu_peak_gyro_dps"`
 	WifiResult      string  `json:"wifi_result"`
 	WifiRSSI        int     `json:"wifi_rssi"`
 	WifiAPCount     int     `json:"wifi_ap_count"`
+	PsramResult     string  `json:"psram_result"`
+	PsramSizeMB     int     `json:"psram_size_mb"`
+	PsramReason     string  `json:"psram_reason"`
 	AudioRoute      string  `json:"audio_route"`
 	AudioChannel    string  `json:"audio_channel"`
 	HoldKey         string  `json:"hold_key"`
@@ -237,9 +242,11 @@ func (w *DeviceWorker) syncView(phase, msg string) {
 	ts := w.run.TimelineSnapshot()
 	aud := w.run.Telemetry["audio_output"]
 	mic := w.run.Telemetry["microphone"]
+	bat := w.run.Telemetry["battery"]
 	imu := w.run.Telemetry["imu"]
 	ch, _ := aud["channel"].(string)
 	detail, _ := mic["detail"].(string)
+	batReason, _ := bat["reason"].(string)
 	gyro, _ := imu["gyro_dps"].(float64)
 
 	w.update(func(v *SlotView) {
@@ -266,12 +273,17 @@ func (w *DeviceWorker) syncView(phase, msg string) {
 		v.BatteryResult = w.run.Results["battery"]
 		v.BatteryVoltage = ts.BatteryVoltage
 		v.BatteryCharge = ts.BatteryCharge
+		v.BatteryReason = batReason
 		v.ImuResult = w.run.Results["imu"]
 		v.ImuAccelG = ts.ImuAccelG
 		v.ImuGyroDps = gyro
+		v.ImuPeakGyroDps = ts.ImuPeakGyroDps
 		v.WifiResult = w.run.Results["wifi"]
 		v.WifiRSSI = ts.WifiRSSI
 		v.WifiAPCount = ts.WifiAPCount
+		v.PsramResult = w.run.Results["psram"]
+		v.PsramSizeMB = ts.PsramSizeMB
+		v.PsramReason = ts.PsramReason
 		if ts.AudioRoute != "" {
 			v.AudioRoute = ts.AudioRoute
 		}
@@ -569,7 +581,7 @@ func (w *DeviceWorker) runFactorySession() error {
 				}
 				var msg string
 				if w.run.Passed {
-					msg = "7 项自动测试全通！听音看屏后长按 START 满 1 秒完成激活"
+					msg = "8 项自动测试全通！听音看屏后长按 START 满 1 秒完成激活"
 				} else if hasFail(w.run.Results) {
 					msg = "检测到异常项！请检查硬件或长按 START 跳过结束"
 				} else {

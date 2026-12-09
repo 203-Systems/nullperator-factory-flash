@@ -63,7 +63,7 @@
   .errbox { font-size:11.5px; color:#fecaca; background:rgba(153,27,27,.3); border:1px solid rgba(220,38,38,.5); border-radius:6px; padding:6px 9px; word-break:break-word; }
   .bar { height:9px; background:#1f2837; border-radius:5px; overflow:hidden; }
   .bar > div { height:100%; background:var(--cyan); transition:width .12s; }
-  .chips { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+  .chips { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
   .chip { background:var(--panel2); border:1px solid var(--line); border-radius:7px; padding:6px 8px; }
   .chip.pass { background:rgba(22,163,74,.22); border-color:var(--green); }
   .chip.fail { background:rgba(220,38,38,.22); border-color:var(--red); }
@@ -302,6 +302,11 @@ function render(data) {
         : s.hold_percent > 0 ? "#facc15"
         : s.flash_status === "flashed" ? "#16a34a" : "#22d3ee";
       const sdVal = s.sd_result === "pass" ? (s.sd_capacity_mb >= 1024 ? `${Math.round(s.sd_capacity_mb/1024)}G RW` : `${s.sd_capacity_mb}M RW`) : esc(s.sd_reason || "插卡");
+      const psramVal = s.psram_result === "pass" ? `${s.psram_size_mb}M RW` : (s.psram_result === "fail" ? `${s.psram_size_mb}M ${esc(s.psram_reason || "ERR")}` : "检测中");
+      const imuVal = s.imu_result === "pass"
+        ? `${Number(s.imu_accel_g||0).toFixed(2)}g ${Math.round(s.imu_peak_gyro_dps||0)}dps`
+        : `${Number(s.imu_accel_g||0).toFixed(2)}g 待晃动`;
+      const batVal = `${Number(s.battery_voltage||0).toFixed(2)}V ${esc(s.battery_charge || s.battery_reason || '')}`;
       const audVal = s.audio_route === "headphone" ? `耳机:${esc((s.audio_channel||"L").trim())}` : s.audio_route === "speaker" ? "扬声器" : "待机";
       const isActiveFlash = s.flash_status === "flashing" || s.flash_status === "queued" || s.reflash_pending;
       const metaBits = [
@@ -328,9 +333,10 @@ function render(data) {
           ${chipHtml("麦克风", s.mic_result, `${s.mic_clicks}/3 R:${s.mic_live_rms}`)}
           ${chipHtml("MIDI", s.midi_result, s.midi_result === "pass" ? "LOOP OK" : "待回环")}
           ${chipHtml("SD卡", s.sd_result, sdVal)}
-          ${chipHtml("电池", s.battery_result, `${Number(s.battery_voltage||0).toFixed(2)}V ${esc(s.battery_charge||'')}`)}
-          ${chipHtml("陀螺仪", s.imu_result, `${Number(s.imu_accel_g||0).toFixed(2)}g`)}
+          ${chipHtml("电池", s.battery_result, batVal)}
+          ${chipHtml("陀螺仪", s.imu_result, imuVal)}
           ${chipHtml("Wi-Fi", s.wifi_result, s.wifi_ap_count > 0 ? `${s.wifi_rssi}dB/${s.wifi_ap_count}` : "扫描中")}
+          ${chipHtml("PSRAM", s.psram_result, psramVal)}
           ${chipHtml("音频", s.audio_route !== "off" ? "pass" : "", audVal)}
         </div>
         <div class="keys">${keysHtml}</div>

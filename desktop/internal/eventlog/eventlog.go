@@ -28,7 +28,7 @@ var ButtonZh = map[string]string{
 	"func":   "FUNC(底边电源键)",
 }
 
-var TestOrder = []string{"buttons", "microphone", "midi", "sdcard", "battery", "imu", "wifi"}
+var TestOrder = []string{"buttons", "microphone", "midi", "sdcard", "battery", "imu", "wifi", "psram"}
 
 var TestZh = map[string]string{
 	"buttons":    "11 颗按键",
@@ -38,6 +38,7 @@ var TestZh = map[string]string{
 	"battery":    "电池与充电",
 	"imu":        "6 轴陀螺仪",
 	"wifi":       "Wi-Fi 射频",
+	"psram":      "8MB PSRAM",
 }
 
 type Entry struct {
@@ -178,8 +179,11 @@ type TimelineSnapshot struct {
 	BatteryCharge   string
 	ImuWhoAmI       int
 	ImuAccelG       float64
+	ImuPeakGyroDps  float64
 	WifiRSSI        int
 	WifiAPCount     int
+	PsramSizeMB     int
+	PsramReason     string
 	MidiMatched     int
 	SdCapacityMB    int
 	SdReason        string
@@ -271,9 +275,11 @@ func (t *DeviceTimelineTracker) Observe(s TimelineSnapshot) {
 		case "battery":
 			detail = fmt.Sprintf(" (%.2fV, %s)", s.BatteryVoltage, s.BatteryCharge)
 		case "imu":
-			detail = fmt.Sprintf(" (WHO_AM_I=0x%02X, %.2fg)", s.ImuWhoAmI, s.ImuAccelG)
+			detail = fmt.Sprintf(" (WHO_AM_I=0x%02X, %.2fg, peak=%.1fdps)", s.ImuWhoAmI, s.ImuAccelG, s.ImuPeakGyroDps)
 		case "wifi":
 			detail = fmt.Sprintf(" (RSSI=%ddBm, AP数=%d)", s.WifiRSSI, s.WifiAPCount)
+		case "psram":
+			detail = fmt.Sprintf(" (%dMB, %s)", s.PsramSizeMB, s.PsramReason)
 		case "midi":
 			detail = fmt.Sprintf(" (回环匹配 %d 帧)", s.MidiMatched)
 		case "sdcard":

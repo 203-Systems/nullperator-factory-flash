@@ -6,6 +6,7 @@
 #include "mic_click.h"
 #include "midi_test.h"
 #include "power_test.h"
+#include "psram_test.h"
 #include "sd_test.h"
 #include "test_core.h"
 #include "wifi_test.h"
@@ -42,6 +43,7 @@ struct StateSnapshot {
     PowerStatus power{};
     ImuStatus imu{};
     WifiStatus wifi{};
+    PsramStatus psram{};
     HoldSnapshot hold{};
     bool launcherBootReady = false;
 };

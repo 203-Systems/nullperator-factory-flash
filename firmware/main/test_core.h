@@ -30,7 +30,7 @@ inline constexpr std::array<const char*, BtnCount> kButtonLabels = {
     "UP", "DN", "LT", "RT", "B", "A", "SEL", "STA", "LB", "RB", "FUNC"
 };
 
-// All 7 automatic hardware test items displayed simultaneously on ONE 240x240 screen.
+// All 8 automatic hardware test items displayed simultaneously on ONE 240x240 screen.
 // Display visual inspection (8-color bar + corner markers) and speaker/headphone audio
 // listening happen on the exact same screen with zero page switches and zero PC monitor needed.
 enum TestId : int {
@@ -41,15 +41,16 @@ enum TestId : int {
     TestBattery = 4,
     TestImu = 5,
     TestWifi = 6,
-    TestCount = 7,
+    TestPsram = 7,
+    TestCount = 8,
 };
 
 inline constexpr std::array<const char*, TestCount> kTestIds = {
-    "buttons", "microphone", "midi", "sdcard", "battery", "imu", "wifi"
+    "buttons", "microphone", "midi", "sdcard", "battery", "imu", "wifi", "psram"
 };
 
 inline constexpr std::array<TestId, TestCount> kTestOrder = {
-    TestButtons, TestMicrophone, TestMidi, TestSdCard, TestBattery, TestImu, TestWifi
+    TestButtons, TestMicrophone, TestMidi, TestSdCard, TestBattery, TestImu, TestWifi, TestPsram
 };
 
 inline constexpr uint16_t kAllTestsMask = (1U << TestCount) - 1U;
@@ -224,7 +225,7 @@ struct DualHoldTrigger {
 
 struct TestRun {
     uint16_t selected = kAllTestsMask;
-    std::array<int8_t, TestCount> results = {-1, -1, -1, -1, -1, -1, -1};
+    std::array<int8_t, TestCount> results = {-1, -1, -1, -1, -1, -1, -1, -1};
     int current = TestButtons;
 
     constexpr bool isSelected(int test) const {
@@ -325,7 +326,8 @@ constexpr bool runCoreSelfChecks() {
     if (r.judgeManual(TestButtons, true, true)) return false;
     if (!r.judgeAutomatic(TestMidi, true) || !r.judgeAutomatic(TestSdCard, true) ||
         !r.judgeAutomatic(TestBattery, true) || !r.judgeAutomatic(TestImu, true) ||
-        !r.judgeAutomatic(TestWifi, true) || !r.judgeAutomatic(TestMicrophone, true) || r.complete()) return false;
+        !r.judgeAutomatic(TestWifi, true) || !r.judgeAutomatic(TestPsram, true) ||
+        !r.judgeAutomatic(TestMicrophone, true) || r.complete()) return false;
     if (!r.judgeAutomatic(TestButtons, true) || !r.complete() || !r.passed()) return false;
     if (r.passedCount() != TestCount) return false;
 

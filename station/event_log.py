@@ -210,10 +210,13 @@ class DeviceTimelineTracker:
             return f" ({float(b.get('voltage_v', 0.0)):.2f}V, {b.get('charge', '-')})"
         if tid == "imu":
             im = telemetry.get("imu", {})
-            return f" (WHO_AM_I=0x{int(im.get('who_am_i', 0)):02X}, {float(im.get('accel_g', 0.0)):.2f}g)"
+            return f" (WHO_AM_I=0x{int(im.get('who_am_i', 0)):02X}, {float(im.get('accel_g', 0.0)):.2f}g, peak={float(im.get('peak_gyro_dps', 0.0)):.1f}dps)"
         if tid == "wifi":
             w = telemetry.get("wifi", {})
             return f" (RSSI={w.get('best_rssi', -127)}dBm, AP数={w.get('ap_count', 0)})"
+        if tid == "psram":
+            pm = telemetry.get("psram", {})
+            return f" ({int(pm.get('size_mb', 0))}MB, {pm.get('reason', '')})"
         if tid == "midi":
             m = telemetry.get("midi", {})
             return f" (回环匹配 {m.get('matched', 0)} 帧)"

@@ -27,6 +27,8 @@ struct PowerStatus {
     uint8_t percent = 0;
     ChargeStatus charge = ChargeStatus::Unknown;
     bool passed = false;
+    bool failed = false;
+    const char* reason = "";
 };
 
 class PowerBatteryTest {
@@ -39,6 +41,7 @@ public:
 private:
     PowerStatus status_{};
     int64_t lastSampleMs_ = -1000;
+    uint32_t faultStreak_ = 0;
 };
 
 } // namespace npfactory

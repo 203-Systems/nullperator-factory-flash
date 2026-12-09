@@ -31,12 +31,12 @@ def make_dummy_package(root: Path) -> Path:
         "product": "NullPeratorFactoryTest",
         "board": "nullperator",
         "hardware": "v4-es8389-lcdrst0-phonedet9",
-        "firmware": "1.1.0",
+        "firmware": "1.2.1",
         "layout": "launcher-nullperator-factory-v1",
         "package_revision": 1,
         "flash_size": 16 * 1024 * 1024,
-        "finish_keys": ["func", "start"],
-        "tests": ["buttons", "microphone", "midi", "battery", "imu", "wifi"],
+        "finish_keys": ["start"],
+        "tests": ["buttons", "microphone", "midi", "sdcard", "battery", "imu", "wifi", "psram"],
         "launcher_version": "0.3.3-idf",
         "launcher_release": {"version": "0.3.3", "code": "CJS5X2"},
         "product_release": {"name": "NullPerator", "version": "0.2.0", "usb_vid": 0x0203, "usb_pid": 0x2040},
@@ -103,10 +103,10 @@ class TestStationCore(unittest.TestCase):
                 run.install_action = "installed"
                 hello = parse_serial_packet(
                     'NPFT {"type":"hello","product":"NullPeratorFactoryTest","protocol":"1",'
-                    '"board":"nullperator","hardware":"v4-es8389-lcdrst0-phonedet9","firmware":"1.1.0",'
+                    '"board":"nullperator","hardware":"v4-es8389-lcdrst0-phonedet9","firmware":"1.2.1",'
                     '"device":"1c2904514a6c","flash_configured_bytes":16777216,"flash_physical_bytes":16777216,'
-                    '"next_boot":"launcher","on_device_install":true,'
-                    '"tests":["buttons","microphone","midi","battery","imu","wifi"]}'
+                    '"next_boot":"factory_locked","on_device_install":true,'
+                    '"tests":["buttons","microphone","midi","sdcard","battery","imu","wifi","psram"]}'
                 )
                 assert hello is not None
                 run.validate_hello(hello)
@@ -133,9 +133,11 @@ class TestStationCore(unittest.TestCase):
                         "detail": "麦克风自动通过",
                     },
                     "midi_auto": {"status": "passed", "sent": 4, "matched": 2, "rx_bytes": 22},
-                    "battery_auto": {"status": "passed", "voltage_valid": True, "voltage_v": 4.12, "percent": 82, "charge": "charging"},
-                    "imu_auto": {"status": "passed", "present": True, "who_am_i": 106, "accel_g": 1.0, "gyro_dps": 1.2},
+                    "sd_auto": {"status": "passed", "mounted": True, "write_ok": True, "read_ok": True, "capacity_mb": 30436, "reason": "rw_verified"},
+                    "battery_auto": {"status": "passed", "voltage_valid": True, "voltage_v": 4.12, "percent": 82, "charge": "charging", "reason": "chg_ok"},
+                    "imu_auto": {"status": "passed", "present": True, "who_am_i": 106, "accel_g": 1.0, "gyro_dps": 1.2, "peak_gyro_dps": 48.0, "motion_ok": True},
                     "wifi_auto": {"status": "passed", "ap_count": 10, "best_rssi": -46, "best_ssid": "LabWiFi"},
+                    "psram_auto": {"status": "passed", "initialized": True, "size_mb": 8, "tested_kb": 512, "reason": "rw_verified"},
                     "audio_output": {"route": "speaker", "playing": True, "headphone_inserted": False, "channel": "B", "volume": 78},
                 }
                 self.assertEqual(run.apply_packet(state_pkt), "state")
@@ -189,7 +191,7 @@ class TestStationCore(unittest.TestCase):
                 run = DeviceRun(mac="1c2904514a6c", package=pkg)
                 run.validate_hello({
                     "type": "hello", "product": "NullPeratorFactoryTest", "protocol": "1",
-                    "board": "nullperator", "firmware": "1.1.0", "device": "1c2904514a6c",
+                    "board": "nullperator", "firmware": "1.2.1", "device": "1c2904514a6c",
                     "flash_configured_bytes": 16777216, "flash_physical_bytes": 16777216,
                     "on_device_install": True,
                 })

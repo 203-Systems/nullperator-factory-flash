@@ -18,8 +18,9 @@ TEST_META = {
     "midi": ("MIDI 回环", "用 3.5mm 音频线直连 MIDI IN 与 OUT，自动回环校验"),
     "sdcard": ("SD 卡读写", "自动挂载 microSD 并完成 4 KiB 写入/回读校验"),
     "battery": ("电池与充电", "自动核验电池电压（2.80–4.45V）及充电状态（CHG/FULL）"),
-    "imu": ("6轴陀螺仪", "自动探测 LSM6DS3TR-C 并校验重力加速度与角速度"),
+    "imu": ("6轴陀螺仪", "自动探测 LSM6DS3TR-C 并校验重力加速度与动态角速度"),
     "wifi": ("Wi-Fi 射频", "自动扫描 2.4GHz 热点并校验 RSSI 信号强度"),
+    "psram": ("8MB PSRAM", "自动核验 8 MiB Octal PSRAM 容量与 512 KiB 读写校验"),
 }
 
 
@@ -238,6 +239,7 @@ class DeviceRun:
                 ("battery_auto", "battery"),
                 ("imu_auto", "imu"),
                 ("wifi_auto", "wifi"),
+                ("psram_auto", "psram"),
             ):
                 blk = pkt.get(key)
                 if isinstance(blk, dict) and test_id in self.selected:
@@ -321,7 +323,7 @@ class ReportWriter:
             if write_header:
                 writer.writerow([
                     "finished_utc", "device_mac", "overall", "install_action",
-                    "buttons", "microphone", "midi", "battery", "imu", "wifi",
+                    "buttons", "microphone", "midi", "sdcard", "battery", "imu", "wifi", "psram",
                     "trigger_key", "product_usb_confirmed",
                     "factory_firmware", "product_version",
                 ])
@@ -333,9 +335,11 @@ class ReportWriter:
                 run.results.get("buttons", ""),
                 run.results.get("microphone", ""),
                 run.results.get("midi", ""),
+                run.results.get("sdcard", ""),
                 run.results.get("battery", ""),
                 run.results.get("imu", ""),
                 run.results.get("wifi", ""),
+                run.results.get("psram", ""),
                 run.trigger_key,
                 run.product_usb_confirmed,
                 run.firmware_version,

@@ -124,6 +124,11 @@ bool AudioCapture::start() {
         available_ = false;
         return false;
     }
+    // Exercise shared 3.5mm audio mux switch pin (PCA9555 P09) cleanly during init, then restore safe output mode.
+    (void)NullperatorHAL::System::WriteIOExpanderPin(PCA_AUDIO_MUX_SEL, true);
+    vTaskDelay(pdMS_TO_TICKS(5));
+    (void)NullperatorHAL::System::WriteIOExpanderPin(PCA_AUDIO_MUX_SEL, false);
+
     gStopping.store(false, std::memory_order_release);
     gPressQueue = xQueueCreate(16, sizeof(MicPressEvent));
     gProgressQueue = xQueueCreate(1, sizeof(MicProgress));

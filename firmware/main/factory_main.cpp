@@ -8,6 +8,7 @@
 #include "midi_test.h"
 #include "power_test.h"
 #include "protocol.h"
+#include "psram_test.h"
 #include "sd_test.h"
 #include "system/system.h"
 #include "test_core.h"
@@ -74,11 +75,14 @@ public:
             (void)audio_.start();
         }
         (void)midi_.init();
+        (void)psram_.run();
         (void)ui_.init();
         (void)sd_.start();
         (void)wifi_.start();
 
         run_.start(kAllTestsMask);
+        if (psram_.status().passed) (void)run_.judgeAutomatic(TestPsram, true);
+        else if (psram_.status().failed) (void)run_.judgeAutomatic(TestPsram, false);
         syncAudioState(true);
         sendHello();
         sendState();
@@ -170,6 +174,7 @@ private:
         snap.power = power_.status();
         snap.imu = imu_.status();
         snap.wifi = wifi_.status();
+        snap.psram = psram_.status();
         snap.hold = holdSnap_;
         snap.launcherBootReady = launcherBootReady_;
         protocol_.sendState(snap);
@@ -193,6 +198,7 @@ private:
         st.power = power_.status();
         st.imu = imu_.status();
         st.wifi = wifi_.status();
+        st.psram = psram_.status();
         st.installStage = installStage_.load(std::memory_order_acquire);
         st.hold = holdSnap_;
         st.activatedBy = activatedBy_;
@@ -214,10 +220,13 @@ private:
         if (sd_.status().passed) (void)run_.judgeAutomatic(TestSdCard, true);
         else if (sd_.status().failed) (void)run_.judgeAutomatic(TestSdCard, false);
         if (power_.status().passed) (void)run_.judgeAutomatic(TestBattery, true);
+        else if (power_.status().failed) (void)run_.judgeAutomatic(TestBattery, false);
         if (imu_.status().passed) (void)run_.judgeAutomatic(TestImu, true);
         else if (imu_.status().failed) (void)run_.judgeAutomatic(TestImu, false);
         if (wifi_.status().passed) (void)run_.judgeAutomatic(TestWifi, true);
         else if (wifi_.status().failed) (void)run_.judgeAutomatic(TestWifi, false);
+        if (psram_.status().passed) (void)run_.judgeAutomatic(TestPsram, true);
+        else if (psram_.status().failed) (void)run_.judgeAutomatic(TestPsram, false);
         if (coverage_.complete()) (void)run_.judgeAutomatic(TestButtons, true);
         if (micProgress_.clicks >= kMicClicksNeeded && !micProgress_.error) {
             micOutcome_ = "clicks_detected";
@@ -252,6 +261,7 @@ private:
         if (test == TestBattery) power_.reset();
         if (test == TestImu) imu_.reset();
         if (test == TestWifi) wifi_.requestRescan();
+        if (test == TestPsram) (void)psram_.run();
         sendState();
     }
 
@@ -350,11 +360,13 @@ private:
 
         // 2. Battery voltage & charging IC (auto-polls every 250 ms)
         power_.poll(now);
-        if (run_.pending(TestBattery) && power_.status().passed) {
-            changed = run_.judgeAutomatic(TestBattery, true) || changed;
+        if (run_.pending(TestBattery)) {
+            const auto ps = power_.status();
+            if (ps.passed) changed = run_.judgeAutomatic(TestBattery, true) || changed;
+            else if (ps.failed) changed = run_.judgeAutomatic(TestBattery, false) || changed;
         }
 
-        // 3. 6-axis IMU LSM6DS3TR-C (auto-polls every 80 ms)
+        // 3. 6-axis IMU LSM6DS3TR-C (auto-polls every 80 ms: gravity + dynamic gyro motion)
         imu_.poll(now);
         if (run_.pending(TestImu)) {
             const auto is = imu_.status();
@@ -367,6 +379,13 @@ private:
             const auto ws = wifi_.status();
             if (ws.passed) changed = run_.judgeAutomatic(TestWifi, true) || changed;
             else if (ws.failed) changed = run_.judgeAutomatic(TestWifi, false) || changed;
+        }
+
+        // 4b. Octal PSRAM 8 MiB capacity + pattern R/W verify
+        if (run_.pending(TestPsram)) {
+            const auto ms = psram_.status();
+            if (ms.passed) changed = run_.judgeAutomatic(TestPsram, true) || changed;
+            else if (ms.failed) changed = run_.judgeAutomatic(TestPsram, false) || changed;
         }
 
         // 5. Onboard ES8389 Microphone click detection
@@ -429,7 +448,7 @@ private:
 
     char deviceMac_[13] = {};
     char session_[33] = "standalone";
-    const char* firmwareVersion_ = "1.2.0";
+    const char* firmwareVersion_ = "1.2.1";
     bool nvsOk_ = false;
     bool launcherBootReady_ = false;
     bool headphoneInserted_ = false;
@@ -442,6 +461,7 @@ private:
     PowerBatteryTest power_{};
     ImuSensorTest imu_{};
     WifiScanTest wifi_{};
+    PsramMemoryTest psram_{};
     DisplayUi ui_{};
 
     TestRun run_{};

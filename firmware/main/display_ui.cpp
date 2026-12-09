@@ -95,6 +95,11 @@ bool DisplayUi::init() {
     fill(kBg);
     ok_ = present();
     if (ok_) {
+        // Quick 3-step PWM ramp exercises DISPLAY_BL_PIN dimming smoothly before staying bright.
+        (void)NullperatorHAL::Display::SetBrightness(80);
+        vTaskDelay(pdMS_TO_TICKS(35));
+        (void)NullperatorHAL::Display::SetBrightness(155);
+        vTaskDelay(pdMS_TO_TICKS(35));
         (void)NullperatorHAL::Display::SetBrightness(230);
     }
     return ok_;
@@ -327,7 +332,7 @@ bool DisplayUi::render(const UiState& state) {
         rect(i * 30, 19, 30, 6, kColorBars[i]);
     }
 
-    // 3. 7-Card Auto-Test Dashboard (Row 1: 4 cards y=26..51, Row 2: 3 cards y=54..79)
+    // 3. 8-Card Symmetric Auto-Test Dashboard (Row 1: 4 cards y=26..51, Row 2: 4 cards y=54..79)
     const int8_t btnV = state.run ? state.run->results[TestButtons] : -1;
     const int8_t micV = state.run ? state.run->results[TestMicrophone] : -1;
     const int8_t midiV = state.run ? state.run->results[TestMidi] : -1;
@@ -335,8 +340,9 @@ bool DisplayUi::render(const UiState& state) {
     const int8_t batV = state.run ? state.run->results[TestBattery] : -1;
     const int8_t imuV = state.run ? state.run->results[TestImu] : -1;
     const int8_t wifiV = state.run ? state.run->results[TestWifi] : -1;
+    const int8_t psramV = state.run ? state.run->results[TestPsram] : -1;
 
-    char btnVal[24], micVal[24], midiVal[24], sdVal[24], batVal[32], imuVal[32], wifiVal[32];
+    char btnVal[24], micVal[24], midiVal[24], sdVal[24], batVal[32], imuVal[32], wifiVal[32], psramVal[24];
     std::snprintf(btnVal, sizeof(btnVal), "%d/%d", state.buttonCount, BtnCount);
     std::snprintf(micVal, sizeof(micVal), "%d/%d", state.mic.clicks, kMicClicksNeeded);
     if (state.midi.passed) {
@@ -361,18 +367,22 @@ bool DisplayUi::render(const UiState& state) {
     const char* chgTag = state.power.charge == ChargeStatus::Charging ? "CHG"
                          : state.power.charge == ChargeStatus::Full   ? "FUL"
                          : state.power.charge == ChargeStatus::Idle   ? "OFF"
-                                                                      : "---";
+                                                                      : "ERR";
     if (state.power.voltageValid) {
         const int cV = std::clamp(static_cast<int>(state.power.voltageV * 100.0f + 0.5f), 0, 999);
-        std::snprintf(batVal, sizeof(batVal), "%d.%02dV %s", cV / 100, cV % 100, chgTag);
+        std::snprintf(batVal, sizeof(batVal), "%d.%02d %s", cV / 100, cV % 100, chgTag);
     } else {
-        std::snprintf(batVal, sizeof(batVal), "--V %s", chgTag);
+        std::snprintf(batVal, sizeof(batVal), "-- %s", chgTag);
     }
 
     if (state.imu.present) {
         const int g10 = std::clamp(static_cast<int>(state.imu.accelNormG * 10.0f + 0.5f), 0, 99);
-        const int dps = std::clamp(static_cast<int>(state.imu.gyroNormDps + 0.5f), 0, 999);
-        std::snprintf(imuVal, sizeof(imuVal), "%d.%dg %d", g10 / 10, g10 % 10, dps);
+        const int peakDps = std::clamp(static_cast<int>(state.imu.peakGyroDps + 0.5f), 0, 999);
+        if (state.imu.passed) {
+            std::snprintf(imuVal, sizeof(imuVal), "%d.%dg %d", g10 / 10, g10 % 10, peakDps);
+        } else {
+            std::snprintf(imuVal, sizeof(imuVal), "%d.%dg MOV", g10 / 10, g10 % 10);
+        }
     } else {
         std::snprintf(imuVal, sizeof(imuVal), "NO CHIP");
     }
@@ -380,11 +390,19 @@ bool DisplayUi::render(const UiState& state) {
     if (state.wifi.passed) {
         const int rssi = std::clamp(state.wifi.bestRssi, -120, 0);
         const int aps = std::clamp(state.wifi.apCount, 0, 99);
-        std::snprintf(wifiVal, sizeof(wifiVal), "%ddB %d", rssi, aps);
+        std::snprintf(wifiVal, sizeof(wifiVal), "%dd %d", rssi, aps);
     } else if (state.wifi.failed) {
         std::snprintf(wifiVal, sizeof(wifiVal), "ERR");
     } else {
         std::snprintf(wifiVal, sizeof(wifiVal), "SCAN..");
+    }
+
+    if (state.psram.passed) {
+        std::snprintf(psramVal, sizeof(psramVal), "%uM RW", static_cast<unsigned>(std::min<uint32_t>(state.psram.sizeMb, 99U)));
+    } else if (state.psram.failed) {
+        std::snprintf(psramVal, sizeof(psramVal), "%uM NG", static_cast<unsigned>(std::min<uint32_t>(state.psram.sizeMb, 99U)));
+    } else {
+        std::snprintf(psramVal, sizeof(psramVal), "TEST..");
     }
 
     // Row 1: 4 compact cards (57px wide x 26px tall)
@@ -393,10 +411,11 @@ bool DisplayUi::render(const UiState& state) {
     drawMiniCard(121, 26, 57, 26, midiV, "MIDI", midiVal);
     drawMiniCard(180, 26, 57, 26, sdV, "SD卡", sdVal);
 
-    // Row 2: 3 cards (76px wide x 26px tall)
-    drawMiniCard(3, 54, 76, 26, batV, "电池", batVal);
-    drawMiniCard(82, 54, 76, 26, imuV, "陀螺", imuVal);
-    drawMiniCard(161, 54, 76, 26, wifiV, "WiFi", wifiVal);
+    // Row 2: 4 compact cards (57px wide x 26px tall)
+    drawMiniCard(3, 54, 57, 26, batV, "电池", batVal);
+    drawMiniCard(62, 54, 57, 26, imuV, "陀螺", imuVal);
+    drawMiniCard(121, 54, 57, 26, wifiV, "WiFi", wifiVal);
+    drawMiniCard(180, 54, 57, 26, psramV, "内存", psramVal);
 
     // 4. Physical 11-Button Silhouette Map (y=82..185): Back LB/RB + Front 8 + Bottom FUNC
     rect(3, 82, 234, 103, kPanelBg);
@@ -467,7 +486,7 @@ bool DisplayUi::render(const UiState& state) {
     // 6. Bottom Single-Glance Guidance Banner (y=214..237)
     const bool allPassed = state.run && state.run->passed();
     const bool anyFailed = (btnV == 0) || (micV == 0) || (midiV == 0) || (sdV == 0) ||
-                           (batV == 0) || (imuV == 0) || (wifiV == 0);
+                           (batV == 0) || (imuV == 0) || (wifiV == 0) || (psramV == 0);
     if (allPassed) {
         rect(3, 214, 234, 24, kYellow);
         cnText(6, 218, "全通 听音看屏 长按START", kBlack);
@@ -480,13 +499,16 @@ bool DisplayUi::render(const UiState& state) {
     } else if (btnV == 1 && micV == 1 && midiV < 0) {
         rect(3, 214, 234, 24, kCyan);
         cnText(14, 218, "请插 3.5mm MIDI 回环线", kBlack);
+    } else if (btnV == 1 && micV == 1 && imuV < 0) {
+        rect(3, 214, 234, 24, kAmber);
+        cnText(14, 218, "请轻晃机身测陀螺仪", kBlack);
     } else if (btnV == 1 && micV < 0) {
         rect(3, 214, 234, 24, kAmber);
         cnText(14, 218, "轻敲麦克风或说话测麦", kBlack);
     } else {
         rect(3, 214, 234, 24, kTileIdle);
         frameRect(3, 214, 234, 24, kBorder);
-        cnText(6, 218, "按11键 插SD/MIDI 完长按STA", kWhite);
+        cnText(6, 218, "按11键 晃机 插SD/MIDI", kWhite);
     }
 
     // Screen perimeter corner markers (1px white) for instant LCD alignment inspection.

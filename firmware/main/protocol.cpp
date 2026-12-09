@@ -188,6 +188,7 @@ void FactoryProtocol::sendState(const StateSnapshot& snap) {
     cJSON_AddNumberToObject(bat, "voltage_v", std::round(snap.power.voltageV * 100.0) / 100.0);
     cJSON_AddNumberToObject(bat, "percent", snap.power.percent);
     cJSON_AddStringToObject(bat, "charge", chargeStatusName(snap.power.charge));
+    cJSON_AddStringToObject(bat, "reason", snap.power.reason ? snap.power.reason : "");
 
     // IMU (LSM6DS3TR-C)
     cJSON* imu = cJSON_AddObjectToObject(m, "imu_auto");
@@ -197,6 +198,8 @@ void FactoryProtocol::sendState(const StateSnapshot& snap) {
     cJSON_AddNumberToObject(imu, "who_am_i", snap.imu.whoAmI);
     cJSON_AddNumberToObject(imu, "accel_g", std::round(snap.imu.accelNormG * 100.0) / 100.0);
     cJSON_AddNumberToObject(imu, "gyro_dps", std::round(snap.imu.gyroNormDps * 10.0) / 10.0);
+    cJSON_AddNumberToObject(imu, "peak_gyro_dps", std::round(snap.imu.peakGyroDps * 10.0) / 10.0);
+    cJSON_AddBoolToObject(imu, "motion_ok", snap.imu.motionOk);
     cJSON_AddStringToObject(imu, "reason", snap.imu.reason ? snap.imu.reason : "");
 
     // Wi-Fi RF Scan
@@ -208,6 +211,15 @@ void FactoryProtocol::sendState(const StateSnapshot& snap) {
     cJSON_AddNumberToObject(wifi, "best_rssi", snap.wifi.bestRssi);
     cJSON_AddStringToObject(wifi, "best_ssid", snap.wifi.bestSsid);
     cJSON_AddStringToObject(wifi, "reason", snap.wifi.reason ? snap.wifi.reason : "");
+
+    // Octal PSRAM (8 MiB capacity + 512 KiB pattern read/write verify)
+    cJSON* psram = cJSON_AddObjectToObject(m, "psram_auto");
+    cJSON_AddStringToObject(psram, "status",
+                            verdictStatus(run.isSelected(TestPsram), run.results[TestPsram], "checking"));
+    cJSON_AddBoolToObject(psram, "initialized", snap.psram.initialized);
+    cJSON_AddNumberToObject(psram, "size_mb", snap.psram.sizeMb);
+    cJSON_AddNumberToObject(psram, "tested_kb", snap.psram.testedKb);
+    cJSON_AddStringToObject(psram, "reason", snap.psram.reason ? snap.psram.reason : "");
 
     if (snap.hold.activeKey != TriggerKey::None && snap.hold.holdPercent > 0) {
         cJSON_AddStringToObject(m, "hold_key", triggerKeyName(snap.hold.activeKey));

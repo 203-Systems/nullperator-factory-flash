@@ -272,7 +272,7 @@ def main() -> None:
         "package_revision": args.revision,
         "flash_size": FLASH_SIZE,
         "finish_keys": ["start"],
-        "tests": ["buttons", "microphone", "midi", "sdcard", "battery", "imu", "wifi"],
+        "tests": ["buttons", "microphone", "midi", "sdcard", "battery", "imu", "wifi", "psram"],
         "launcher_version": serial_launcher_ver,
         "launcher_release": plan["launcher"],
         "product_release": {

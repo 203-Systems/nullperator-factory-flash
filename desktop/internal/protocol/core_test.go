@@ -33,10 +33,10 @@ func makeDummyPackage(t *testing.T, dir string) *pkgbundle.FactoryPackage {
 		SerialPrefix:    "NPFT ",
 		Product:         "NullPeratorFactoryTest",
 		Board:           "nullperator",
-		Firmware:        "1.2.0",
+		Firmware:        "1.2.1",
 		FlashSize:       16 * 1024 * 1024,
 		FinishKeys:      []string{"start"},
-		Tests:           []string{"buttons", "microphone", "midi", "sdcard", "battery", "imu", "wifi"},
+		Tests:           []string{"buttons", "microphone", "midi", "sdcard", "battery", "imu", "wifi", "psram"},
 		LauncherRelease: pkgbundle.ReleaseInfo{Name: "203 Launcher", Version: "0.3.3"},
 		ProductRelease:  pkgbundle.ReleaseInfo{Name: "NullPerator", Version: "0.2.0", USBVid: 0x0203, USBPid: 0x2040},
 		Images: []pkgbundle.ManifestImage{
@@ -73,7 +73,7 @@ func TestFullRunTimelineAndReports(t *testing.T) {
 		"product":                "NullPeratorFactoryTest",
 		"protocol":               "1",
 		"board":                  "nullperator",
-		"firmware":               "1.2.0",
+		"firmware":               "1.2.1",
 		"device":                 "1c2904514a6c",
 		"flash_configured_bytes": float64(16 * 1024 * 1024),
 		"flash_physical_bytes":   float64(16 * 1024 * 1024),
@@ -86,7 +86,7 @@ func TestFullRunTimelineAndReports(t *testing.T) {
 		t.Fatalf("expected started, got %s", ev)
 	}
 
-	// Simulate back button LB (bit 8 = 0x100) press & all 7 auto tests passing.
+	// Simulate back button LB (bit 8 = 0x100) press & all 8 auto tests passing.
 	state := map[string]any{
 		"type":            "state",
 		"session":         run.Session,
@@ -97,9 +97,10 @@ func TestFullRunTimelineAndReports(t *testing.T) {
 		"microphone_auto": map[string]any{"status": "passed", "clicks": float64(3), "live_rms": float64(120), "peak_rms": float64(900), "reason": "clicks_detected"},
 		"midi_auto":       map[string]any{"status": "passed", "matched": float64(2)},
 		"sd_auto":         map[string]any{"status": "passed", "capacity_mb": float64(30436), "reason": "rw_verified"},
-		"battery_auto":    map[string]any{"status": "passed", "voltage_v": 4.21, "charge": "full"},
-		"imu_auto":        map[string]any{"status": "passed", "who_am_i": float64(0x6A), "accel_g": 0.99},
+		"battery_auto":    map[string]any{"status": "passed", "voltage_v": 4.21, "charge": "full", "reason": "full_ok"},
+		"imu_auto":        map[string]any{"status": "passed", "who_am_i": float64(0x6A), "accel_g": 0.99, "peak_gyro_dps": 48.5, "motion_ok": true},
 		"wifi_auto":       map[string]any{"status": "passed", "best_rssi": float64(-52), "ap_count": float64(18)},
+		"psram_auto":      map[string]any{"status": "passed", "initialized": true, "size_mb": float64(8), "tested_kb": float64(512), "reason": "rw_verified"},
 		"audio_output":    map[string]any{"route": "speaker", "channel": "B", "headphone_inserted": false},
 		"hold_key":        "start",
 		"hold_percent":    float64(50),
@@ -109,7 +110,7 @@ func TestFullRunTimelineAndReports(t *testing.T) {
 	}
 	tracker.Observe(run.TimelineSnapshot())
 	if !run.Passed || !run.Complete {
-		t.Fatalf("expected all 7 tests passed, results=%v", run.Results)
+		t.Fatalf("expected all 8 tests passed, results=%v", run.Results)
 	}
 
 	if ev := run.ApplyPacket(map[string]any{

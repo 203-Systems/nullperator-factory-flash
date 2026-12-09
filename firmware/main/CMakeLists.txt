@@ -8,6 +8,7 @@ idf_component_register(
         "midi_test.cpp"
         "power_test.cpp"
         "protocol.cpp"
+        "psram_test.cpp"
         "sd_test.cpp"
         "wifi_test.cpp"
     INCLUDE_DIRS "."
@@ -23,6 +24,7 @@ idf_component_register(
         esp_lcd
         esp_netif
         esp_partition
+        esp_psram
         esp_timer
         esp_wifi
         json

@@ -275,6 +275,10 @@ func (d *DeviceRun) ApplyPacket(pkt map[string]any) string {
 			d.Telemetry["wifi"] = wifi
 			applyAutoStatus(d.Results, "wifi", strField(wifi, "status"))
 		}
+		if psram := mapField(pkt, "psram_auto"); psram != nil {
+			d.Telemetry["psram"] = psram
+			applyAutoStatus(d.Results, "psram", strField(psram, "status"))
+		}
 		// Compute Complete & Passed across all selected tests.
 		allDone := len(d.Selected) > 0
 		allPass := allDone
@@ -360,6 +364,7 @@ func (d *DeviceRun) TimelineSnapshot() eventlog.TimelineSnapshot {
 	bat := d.Telemetry["battery"]
 	imu := d.Telemetry["imu"]
 	wifi := d.Telemetry["wifi"]
+	psram := d.Telemetry["psram"]
 	midi := d.Telemetry["midi"]
 	sd := d.Telemetry["sdcard"]
 	resCopy := make(map[string]string, len(d.Results))
@@ -381,8 +386,11 @@ func (d *DeviceRun) TimelineSnapshot() eventlog.TimelineSnapshot {
 		BatteryCharge:   strField(bat, "charge"),
 		ImuWhoAmI:       intField(imu, "who_am_i"),
 		ImuAccelG:       floatField(imu, "accel_g"),
+		ImuPeakGyroDps:  floatField(imu, "peak_gyro_dps"),
 		WifiRSSI:        intField(wifi, "best_rssi"),
 		WifiAPCount:     intField(wifi, "ap_count"),
+		PsramSizeMB:     intField(psram, "size_mb"),
+		PsramReason:     strField(psram, "reason"),
 		MidiMatched:     intField(midi, "matched"),
 		SdCapacityMB:    intField(sd, "capacity_mb"),
 		SdReason:        strField(sd, "reason"),
@@ -459,14 +467,14 @@ func (w *ReportWriter) SaveRun(run *DeviceRun, flashLogs []string) (string, erro
 		if needHeader {
 			_ = cw.Write([]string{
 				"timestamp", "mac", "overall", "install_action", "trigger_key",
-				"buttons", "microphone", "midi", "sdcard", "battery", "imu", "wifi",
+				"buttons", "microphone", "midi", "sdcard", "battery", "imu", "wifi", "psram",
 				"product_usb_confirmed", "report_file",
 			})
 		}
 		_ = cw.Write([]string{
 			finished, run.MAC, overall, run.InstallAction, run.TriggerKey,
 			run.Results["buttons"], run.Results["microphone"], run.Results["midi"],
-			run.Results["sdcard"], run.Results["battery"], run.Results["imu"], run.Results["wifi"],
+			run.Results["sdcard"], run.Results["battery"], run.Results["imu"], run.Results["wifi"], run.Results["psram"],
 			fmt.Sprintf("%v", run.ProductConfirmed), filename,
 		})
 		cw.Flush()

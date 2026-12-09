@@ -20,6 +20,9 @@ struct ImuStatus {
     float gyDps = 0.0f;
     float gzDps = 0.0f;
     float gyroNormDps = 0.0f;
+    float peakGyroDps = 0.0f;
+    bool gravityOk = false;
+    bool motionOk = false;
     uint32_t validSamples = 0;
 };
 

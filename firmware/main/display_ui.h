@@ -6,6 +6,7 @@
 #include "mic_click.h"
 #include "midi_test.h"
 #include "power_test.h"
+#include "psram_test.h"
 #include "sd_test.h"
 #include "test_core.h"
 #include "wifi_test.h"
@@ -29,6 +30,7 @@ struct UiState {
     PowerStatus power{};
     ImuStatus imu{};
     WifiStatus wifi{};
+    PsramStatus psram{};
     InstallStage installStage = InstallStage::Idle;
     HoldSnapshot hold{};
     TriggerKey activatedBy = TriggerKey::None;

@@ -89,6 +89,9 @@ bool ImuSensorTest::init() {
 
 void ImuSensorTest::reset() {
     status_.passed = false;
+    status_.gravityOk = false;
+    status_.motionOk = false;
+    status_.peakGyroDps = 0.0f;
     status_.validSamples = 0;
     readErrors_ = 0;
     if (!status_.present) {
@@ -96,7 +99,7 @@ void ImuSensorTest::reset() {
         status_.reason = "not_found";
     } else {
         status_.failed = false;
-        status_.reason = "";
+        status_.reason = "move_device";
     }
 }
 
@@ -146,13 +149,26 @@ void ImuSensorTest::poll(int64_t nowMs) {
         status_.accelNormG >= kImuMinGravityG && status_.accelNormG <= kImuMaxGravityG;
     const bool gyroSane = status_.gyroNormDps < 500.0f;
 
+    if (gyroSane && status_.gyroNormDps > status_.peakGyroDps) {
+        status_.peakGyroDps = status_.gyroNormDps;
+    }
+    if (gyroSane && status_.peakGyroDps >= kImuMinMotionDps) {
+        status_.motionOk = true;
+    }
+
     if (gravitySane && gyroSane) {
         ++status_.validSamples;
-        if (status_.validSamples >= 3 && !status_.passed) {
-            status_.passed = true;
-            status_.failed = false;
-            status_.reason = "verified";
+        if (status_.validSamples >= 3) {
+            status_.gravityOk = true;
         }
+    }
+
+    if (status_.gravityOk && status_.motionOk && !status_.passed) {
+        status_.passed = true;
+        status_.failed = false;
+        status_.reason = "verified";
+    } else if (!status_.passed && !status_.failed && status_.gravityOk && !status_.motionOk) {
+        status_.reason = "move_device";
     }
 }
 
