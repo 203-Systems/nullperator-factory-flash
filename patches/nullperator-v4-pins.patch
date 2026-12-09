@@ -1,0 +1,108 @@
+diff --git a/sources/Adapters/node/hal/nullperator/board/pins.h b/sources/Adapters/node/hal/nullperator/board/pins.h
+index 1111111..2222222 100644
+--- a/sources/Adapters/node/hal/nullperator/board/pins.h
++++ b/sources/Adapters/node/hal/nullperator/board/pins.h
+@@ -18,7 +18,7 @@
+ 
+ // Display (240x240 ST7789V)
+ #define DISPLAY_DC_PIN 17
+-#define DISPLAY_RESET_PIN 9
++#define DISPLAY_RESET_PIN 0 // LCD RST connects to GPIO0 through 47k.
+ #define DISPLAY_SCK_PIN 18
+ #define DISPLAY_MOSI_PIN 21
+ #define DISPLAY_BL_PIN 10
+@@ -42,6 +42,7 @@
+ #define I2S_DIN_PIN 38
+ #define I2S_BCLK_PIN 41
+ #define I2S_LRCK_PIN 39
++#define PHONE_DET_PIN 9
+ 
+ // IO expander pins (PCA9555)
+ #define PCA_BTN_SELECT 0
+@@ -57,7 +58,6 @@
+ #define PCA_PA_CTRL 10
+ #define PCA_BTN_UP 12
+ #define PCA_BTN_RIGHT 13
+-#define PCA_PHONE_DET 14
+ #define PCA_BTN_A 15
+ 
+ // Non IO expander buttons
+diff --git a/sources/Adapters/node/hal/nullperator/audio/audio.cpp b/sources/Adapters/node/hal/nullperator/audio/audio.cpp
+index 1111111..2222222 100644
+--- a/sources/Adapters/node/hal/nullperator/audio/audio.cpp
++++ b/sources/Adapters/node/hal/nullperator/audio/audio.cpp
+@@ -122,8 +122,7 @@ esp_err_t Init() {
+       !NullperatorHAL::System::WriteIOExpanderPin(PCA_AUDIO_MUX_SEL, false) ||
+       !NullperatorHAL::System::SetIOExpanderDirectionPin(PCA_PA_CTRL, false) ||
+       !NullperatorHAL::System::SetIOExpanderDirectionPin(PCA_AUDIO_MUX_SEL,
+-                                                         false) ||
+-      !NullperatorHAL::System::SetIOExpanderDirectionPin(PCA_PHONE_DET, true)) {
++                                                         false)) {
+     ESP_LOGE(TAG, "Failed to configure audio IO expander pins");
+     return ESP_FAIL;
+   }
+diff --git a/sources/Adapters/node/hal/nullperator/input/input.cpp b/sources/Adapters/node/hal/nullperator/input/input.cpp
+index 1111111..2222222 100644
+--- a/sources/Adapters/node/hal/nullperator/input/input.cpp
++++ b/sources/Adapters/node/hal/nullperator/input/input.cpp
+@@ -16,7 +16,7 @@ constexpr uint16_t BUTTON_MASK =
+     (1U << PCA_BTN_A);
+ 
+ constexpr uint16_t INPUT_MASK = BUTTON_MASK | (1U << PCA_BTN_CHRG) |
+-                                (1U << PCA_BTN_FULL) | (1U << PCA_PHONE_DET);
++                                (1U << PCA_BTN_FULL);
+ 
+ uint16_t s_inputCache = 0;
+ constexpr uint32_t HEADPHONE_DEBOUNCE_MS = 500;
+@@ -24,8 +24,9 @@ bool s_headphoneCandidate = false;
+ bool s_headphoneConnected = false;
+ int64_t s_headphoneCandidateSinceUs = 0;
+ 
+-void update_headphone_state(uint16_t input, bool initialize = false) {
+-  const bool detected = (input & (1U << PCA_PHONE_DET)) != 0;
++void update_headphone_state(bool initialize = false) {
++  const bool detected =
++      gpio_get_level(static_cast<gpio_num_t>(PHONE_DET_PIN)) != 0;
+   const int64_t nowUs = esp_timer_get_time();
+ 
+   if (initialize) {
+@@ -80,7 +81,6 @@ esp_err_t Init() {
+   }
+ 
+   s_inputCache = read_button_inputs_stable();
+-  update_headphone_state(s_inputCache, true);
+ 
+   gpio_config_t io_conf = {
+       .pin_bit_mask = (1ULL << FUNC_BTN_PIN),
+@@ -89,7 +89,21 @@ esp_err_t Init() {
+       .pull_down_en = GPIO_PULLDOWN_DISABLE,
+       .intr_type = GPIO_INTR_DISABLE,
+   };
+-  gpio_config(&io_conf);
++  ret = gpio_config(&io_conf);
++  if (ret != ESP_OK) {
++    ESP_LOGE(TAG, "Failed to configure input GPIOs: %s", esp_err_to_name(ret));
++    return ret;
++  }
++  // PHONE_DET is biased by the external jack-detect resistor network.
++  // Internal pulls overwhelm that network and mask insertion/removal.
++  io_conf.pin_bit_mask = (1ULL << PHONE_DET_PIN);
++  io_conf.pull_up_en = GPIO_PULLUP_DISABLE;
++  ret = gpio_config(&io_conf);
++  if (ret != ESP_OK) {
++    ESP_LOGE(TAG, "Failed to configure headphone GPIO: %s", esp_err_to_name(ret));
++    return ret;
++  }
++  update_headphone_state(true);
+ 
+   ESP_LOGI(TAG, "Input initialized");
+   return ESP_OK;
+@@ -105,7 +119,7 @@ ButtonState_t GetButtonState(bool *headphoneConnected) {
+   }
+ 
+   const uint16_t level = read_button_inputs_stable();
+-  update_headphone_state(level);
++  update_headphone_state();
+   if (headphoneConnected) {
+     *headphoneConnected = s_headphoneConnected;
+   }

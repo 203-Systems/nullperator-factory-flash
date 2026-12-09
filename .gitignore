@@ -1,0 +1,14 @@
+out/
+release/
+reports/
+logs/
+desktop/internal/assets/staged/
+tools/font/*.otf
+tools/font/*.ttf
+*.exe
+__pycache__/
+*.pyc
+.DS_Store
+firmware/sdkconfig
+firmware/sdkconfig.old
+firmware/dependencies.lock

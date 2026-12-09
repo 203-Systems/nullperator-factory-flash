@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>NullPerator 零序工厂自动烧录与测试工位</title>
+<style>
+  :root {
+    --bg:#0b0f16; --panel:#131924; --panel2:#1a2232; --line:#29354a;
+    --text:#eef2f7; --dim:#94a3b8; --cyan:#22d3ee; --green:#16a34a;
+    --bright-green:#4ade80; --yellow:#facc15; --amber:#f59e0b; --red:#dc2626;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei UI","Segoe UI",sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; padding:14px 20px; background:var(--panel); border-bottom:1px solid var(--line); }
+  h1 { margin:0; font-size:18px; letter-spacing:0.2px; display:flex; align-items:center; gap:10px; }
+  .pill { font-size:11px; padding:2px 8px; border-radius:999px; background:#1d2b40; color:var(--cyan); border:1px solid #2b4466; font-weight:700; }
+  .meta { font-size:12px; color:var(--dim); margin-top:4px; }
+  .controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  select, button { background:#1d2638; color:var(--text); border:1px solid var(--line); border-radius:7px; padding:7px 11px; font-size:12.5px; cursor:pointer; font-family:inherit; }
+  button:hover { filter:brightness(1.12); }
+  button.primary { background:#0ea5e9; border-color:#38bdf8; color:#04111b; font-weight:700; }
+  button.warn { background:#b45309; border-color:#f59e0b; color:#fff; font-weight:600; }
+  button.danger { background:#991b1b; border-color:#dc2626; color:#fff; font-weight:600; }
+  button.ghost { background:#161e2c; color:#cbd5e1; }
+  label.chk { display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#cbd5e1; background:#161e2c; border:1px solid var(--line); border-radius:7px; padding:6px 10px; cursor:pointer; }
+  main { padding:16px 20px; display:grid; gap:14px; max-width:1520px; margin:0 auto; }
+  .summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+  .stat { background:var(--panel); border:2px solid var(--line); border-radius:10px; padding:10px 14px; cursor:pointer; text-align:left; transition:border-color .15s, background .15s; }
+  .stat:hover { background:#182132; }
+  .stat.active { border-color:var(--cyan); background:#172438; }
+  .stat .k { font-size:11.5px; color:var(--dim); }
+  .stat .v { font-size:24px; font-weight:800; margin-top:2px; font-variant-numeric:tabular-nums; }
+  .stat.unflashed .v { color:var(--amber); }
+  .stat.flashing .v { color:var(--cyan); }
+  .stat.flashed .v { color:#34d399; }
+  .stat.failed .v { color:#f87171; }
+  .stat.pass .v { color:var(--bright-green); }
+  .hint { background:#152033; border:1px solid #283c5e; padding:10px 14px; border-radius:9px; font-size:12.5px; color:#d8e3f2; line-height:1.55; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(455px,1fr)); gap:14px; }
+  .card { background:var(--panel); border:1.5px solid var(--line); border-radius:11px; padding:14px; display:grid; gap:10px; }
+  .card.pass { border-color:var(--green); box-shadow:0 0 0 1px rgba(22,163,74,.25); }
+  .card.fail { border-color:var(--red); box-shadow:0 0 0 1px rgba(220,38,38,.3); }
+  .card.unflashed { border-color:var(--amber); }
+  .card.flashing { border-color:var(--cyan); }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+  .mac { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-weight:700; font-size:14px; }
+  .presence { font-size:11px; padding:2px 8px; border-radius:999px; font-weight:600; display:inline-flex; align-items:center; gap:5px; }
+  .presence.on { background:rgba(34,211,238,.14); color:var(--cyan); border:1px solid rgba(34,211,238,.35); }
+  .presence.prod { background:rgba(74,222,128,.16); color:var(--bright-green); border:1px solid rgba(74,222,128,.4); }
+  .presence.off { background:#1e2636; color:#94a3b8; border:1px solid #334155; }
+  .badges { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .badge { padding:3px 9px; border-radius:999px; font-size:11px; font-weight:700; background:#243045; color:#cbd5e1; }
+  .badge.fs-unflashed { background:#78350f; color:#fde68a; }
+  .badge.fs-queued { background:#1e3a5f; color:#93c5fd; }
+  .badge.fs-flashing { background:#0284c7; color:#fff; }
+  .badge.fs-flashed { background:#15803d; color:#fff; }
+  .badge.fs-flash_failed { background:var(--red); color:#fff; }
+  .badge.ov-pass { background:var(--green); color:#fff; }
+  .badge.ov-fail { background:var(--red); color:#fff; }
+  .badge.ov-act { background:var(--yellow); color:#0b0f14; }
+  .msg { font-size:13px; color:#e2e8f0; min-height:20px; }
+  .errbox { font-size:11.5px; color:#fecaca; background:rgba(153,27,27,.3); border:1px solid rgba(220,38,38,.5); border-radius:6px; padding:6px 9px; word-break:break-word; }
+  .bar { height:9px; background:#1f2837; border-radius:5px; overflow:hidden; }
+  .bar > div { height:100%; background:var(--cyan); transition:width .12s; }
+  .chips { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+  .chip { background:var(--panel2); border:1px solid var(--line); border-radius:7px; padding:6px 8px; }
+  .chip.pass { background:rgba(22,163,74,.22); border-color:var(--green); }
+  .chip.fail { background:rgba(220,38,38,.22); border-color:var(--red); }
+  .chip .t { font-size:11px; color:var(--dim); display:flex; justify-content:space-between; }
+  .chip .val { font-size:12px; font-weight:700; margin-top:2px; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  .keys { display:grid; grid-template-columns:repeat(11,1fr); gap:4px; }
+  .key { text-align:center; padding:6px 1px; border-radius:5px; font-size:10px; font-weight:700; background:#1e2636; border:1px solid #334155; color:#94a3b8; }
+  .key.finish { border-color:var(--yellow); color:#fde047; }
+  .key.done { background:var(--green); color:#fff; border-color:var(--bright-green); }
+  .key.down { background:var(--cyan); color:#000; border-color:#fff; }
+  .subrow { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; color:var(--dim); flex-wrap:wrap; }
+  .actions { display:flex; gap:6px; flex-wrap:wrap; }
+  .dots { display:inline-flex; gap:4px; vertical-align:middle; margin-left:4px; }
+  .dot { width:10px; height:10px; border-radius:2px; background:#232d3f; border:1px solid #3b4963; display:inline-block; }
+  .dot.hit { background:var(--bright-green); border-color:#fff; }
+  .small { font-size:11px; color:var(--dim); word-break:break-all; }
+  .logbox { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .logbox h2 { margin:0 0 8px 0; font-size:13px; color:#cbd5e1; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+  .loglines { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12px; line-height:1.52; max-height:240px; overflow-y:auto; white-space:pre-wrap; color:#cbd5e1; background:#0d121b; padding:10px; border-radius:7px; border:1px solid #1f2a3d; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>NullPerator 零序工厂自动烧录工位 <span id="osBadge" class="pill">--</span></h1>
+    <div id="pkgMeta" class="meta">正在加载内置固件包…</div>
+  </div>
+  <div class="controls">
+    <select id="mode" onchange="onModeChange()" title="批量烧录模式">
+      <option value="auto">自动初装+测试（已匹配跳过写入）</option>
+      <option value="reflash">强制全量重刷（每台都重写7镜像）</option>
+      <option value="connect">仅直连工测（不重刷）</option>
+    </select>
+    <select id="maxConc" onchange="onConfigChange()" title="USB Hub 同时烧录上限">
+      <option value="1">并发 1 台</option>
+      <option value="2">并发 2 台</option>
+      <option value="4" selected>并发 4 台</option>
+      <option value="8">并发 8 台</option>
+    </select>
+    <label class="chk"><input id="autoReplug" type="checkbox" checked onchange="onConfigChange()"/>Hub断线重插自动续刷</label>
+    <button id="toggleBtn" class="primary" onclick="toggleBatch()">开始自动接入</button>
+    <button class="warn" onclick="retryAllFailed()">重刷全部失败/未烧</button>
+    <button class="danger" onclick="stopAllFlashing()">停止全部烧录</button>
+    <button class="ghost" onclick="openDir('logs')">日志目录</button>
+    <button class="ghost" onclick="openDir('reports')">报告目录</button>
+    <button class="ghost" onclick="shutdownApp()">退出</button>
+  </div>
+</header>
+<main>
+  <div class="summary">
+    <button class="stat active" data-filter="all" onclick="setFilter('all')"><div class="k">全部设备</div><div id="stTotal" class="v">0</div></button>
+    <button class="stat unflashed" data-filter="unflashed" onclick="setFilter('unflashed')"><div class="k">未烧录 / 已停止</div><div id="stUnflashed" class="v">0</div></button>
+    <button class="stat flashing" data-filter="flashing" onclick="setFilter('flashing')"><div class="k">排队 / 烧录中</div><div id="stFlashing" class="v">0</div></button>
+    <button class="stat flashed" data-filter="flashed" onclick="setFilter('flashed')"><div class="k">烧录成功</div><div id="stFlashed" class="v">0</div></button>
+    <button class="stat failed" data-filter="flash_failed" onclick="setFilter('flash_failed')"><div class="k">烧录失败</div><div id="stFailed" class="v">0</div></button>
+    <button class="stat pass" data-filter="pass" onclick="setFilter('pass')"><div class="k">整机 PASS / 已激活</div><div id="stPass" class="v">0</div></button>
+  </div>
+  <div class="hint">
+    <strong>多台 USB Hub 产线防错机制：</strong>支持多台同时插上自动按并发槽位隔离烧录（每口独立锁 + 每次写前/写后双校验 12 位 MAC 与 16 MiB Flash，绝不串台）；Hub 波动自动降速重试（<code>921600 → 460800 → 230400</code>）；中途拔线自动停止；失败板拔插任意 Hub 口自动续刷；<strong>任何一台不满意随时点击卡片上的「整机重新烧录」强制重写全部 7 镜像</strong>。未在机身长按 <strong>START 1 秒</strong>前始终锁在工测单屏，不会跳过工测。
+  </div>
+  <div id="warnBox" class="errbox" style="display:none;font-size:13px;"></div>
+  <div id="grid" class="grid"></div>
+  <div class="logbox">
+    <h2>
+      <span>操作与硬件事件日志（按天持久化落盘，重启可回看历史）</span>
+      <span id="logPath" class="small"></span>
+    </h2>
+    <div id="logLines" class="loglines">暂无记录…</div>
+  </div>
+</main>
+<script>
+const BUTTONS = ["UP","DN","LT","RT","B","A","SEL","STA*","LB","RB","FUNC"];
+const FLASH_LABEL = {
+  unflashed: "未烧录",
+  queued: "排队中",
+  flashing: "烧录中",
+  flashed: "烧录成功",
+  flash_failed: "烧录失败",
+};
+let accepting = false;
+let syncedInit = false;
+let currentFilter = "all";
+let lastData = null;
+
+function esc(v) {
+  return String(v == null ? "" : v)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+async function api(path, body) {
+  const res = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
+  return res.json();
+}
+function setFilter(f) {
+  currentFilter = f;
+  document.querySelectorAll(".stat").forEach(el => {
+    el.classList.toggle("active", el.dataset.filter === f);
+  });
+  if (lastData) render(lastData);
+}
+async function toggleBatch() {
+  const mode = document.getElementById("mode").value;
+  await api(accepting ? "/api/stop" : "/api/start", {mode});
+  await refresh();
+}
+async function onModeChange() {
+  await api("/api/config", {mode: document.getElementById("mode").value});
+  await refresh();
+}
+async function onConfigChange() {
+  await api("/api/config", {
+    max_concurrent: Number(document.getElementById("maxConc").value),
+    auto_retry_replug: document.getElementById("autoReplug").checked,
+  });
+  await refresh();
+}
+async function reflashMac(mac) {
+  await api("/api/reflash", {mac});
+  await refresh();
+}
+async function stopMac(mac) {
+  await api("/api/stop-device", {mac});
+  await refresh();
+}
+async function retryAllFailed() {
+  await api("/api/retry-failed", {});
+  await refresh();
+}
+async function stopAllFlashing() {
+  await api("/api/stop-flashing", {});
+  await refresh();
+}
+async function openDir(which) {
+  await api("/api/open-dir", {target: which});
+}
+async function shutdownApp() {
+  if (!confirm("确定要退出 NullPerator 工厂烧录工位程序吗？")) return;
+  try { await api("/api/shutdown", {}); } catch (e) {}
+  document.body.innerHTML = '<div style="padding:40px;text-align:center;color:#94a3b8;font-size:15px;">工位程序已安全退出，可关闭此浏览器标签页。</div>';
+}
+function chipHtml(title, status, val) {
+  const cls = status === "pass" ? "pass" : status === "fail" ? "fail" : "";
+  const mark = status === "pass" ? "OK" : status === "fail" ? "NG" : "..";
+  return `<div class="chip ${cls}"><div class="t"><span>${title}</span><span>${mark}</span></div><div class="val">${val}</div></div>`;
+}
+function matchesFilter(s) {
+  if (currentFilter === "all") return true;
+  if (currentFilter === "unflashed") return s.flash_status === "unflashed";
+  if (currentFilter === "flashing") return s.flash_status === "queued" || s.flash_status === "flashing";
+  if (currentFilter === "flashed") return s.flash_status === "flashed";
+  if (currentFilter === "flash_failed") return s.flash_status === "flash_failed";
+  if (currentFilter === "pass") return s.overall === "pass" || s.overall === "already_activated";
+  return true;
+}
+function overallBadge(s) {
+  if (s.overall === "pass") return `<span class="badge ov-pass">整机 PASS</span>`;
+  if (s.overall === "already_activated") return `<span class="badge ov-pass">已激活零序</span>`;
+  if (s.overall === "fail") return `<span class="badge ov-fail">工测异常</span>`;
+  if (s.overall === "installed_without_test") return `<span class="badge ov-act">跳过工测已激活</span>`;
+  if (s.phase === "activating" || s.phase === "confirming_product") return `<span class="badge ov-act">激活重启中</span>`;
+  if (s.phase === "testing") return `<span class="badge">单屏工测中</span>`;
+  if (s.reflash_pending) return `<span class="badge ov-act">待重刷</span>`;
+  return "";
+}
+function render(data) {
+  lastData = data;
+  accepting = data.accepting;
+  if (!syncedInit) {
+    if (data.mode) document.getElementById("mode").value = data.mode;
+    if (data.max_concurrent) document.getElementById("maxConc").value = String(data.max_concurrent);
+    if (typeof data.auto_retry_replug === "boolean") document.getElementById("autoReplug").checked = data.auto_retry_replug;
+    syncedInit = true;
+  }
+  const btn = document.getElementById("toggleBtn");
+  btn.textContent = accepting ? "暂停新设备接入" : "开始自动接入";
+  btn.className = accepting ? "danger" : "primary";
+  document.getElementById("osBadge").textContent = data.platform || "";
+  document.getElementById("pkgMeta").textContent =
+    `工测 v${data.package.firmware} · Launcher ${data.package.launcher} · 零序 ${data.package.product} · 报告: ${data.reports}`;
+
+  const c = data.counts || {};
+  document.getElementById("stTotal").textContent = c.total || 0;
+  document.getElementById("stUnflashed").textContent = c.unflashed || 0;
+  document.getElementById("stFlashing").textContent = c.flashing || 0;
+  document.getElementById("stFlashed").textContent = c.flashed || 0;
+  document.getElementById("stFailed").textContent = c.flash_failed || 0;
+  document.getElementById("stPass").textContent = c.pass || 0;
+
+  const warns = data.usb_warnings || [];
+  const warnEl = document.getElementById("warnBox");
+  if (warns.length) {
+    warnEl.style.display = "block";
+    warnEl.innerHTML = "<strong>USB 冲突拦截告警：</strong><br/>" + warns.map(w => esc(w)).join("<br/>");
+  } else {
+    warnEl.style.display = "none";
+  }
+
+  const allSlots = data.slots || [];
+  const slots = allSlots.filter(matchesFilter);
+  const grid = document.getElementById("grid");
+  if (!allSlots.length) {
+    grid.innerHTML = `<div class="card"><div class="msg">${accepting ? "正在自动监听 USB（支持 USB Hub 多台并行接入），插上零序即自动识别与烧录…" : "当前已暂停接收新设备，点击右上角「开始自动接入」开始。"}</div></div>`;
+  } else if (!slots.length) {
+    grid.innerHTML = `<div class="card"><div class="msg">当前筛选条件下无设备（点击顶部「全部设备」查看全部 ${allSlots.length} 台）。</div></div>`;
+  } else {
+    grid.innerHTML = slots.map(s => {
+      const cardCls = s.flash_status === "flash_failed" || s.overall === "fail" ? "fail"
+        : s.overall === "pass" || s.overall === "already_activated" ? "pass"
+        : s.flash_status === "flashing" || s.flash_status === "queued" ? "flashing"
+        : s.flash_status === "unflashed" ? "unflashed" : "";
+
+      const presHtml = s.usb_mode === "nulltracker"
+        ? `<span class="presence prod">● 零序在线</span>`
+        : s.online
+          ? `<span class="presence on">● 在线 ${esc(s.port || '')}</span>`
+          : `<span class="presence off">○ 已拔出</span>`;
+
+      const fsText = (FLASH_LABEL[s.flash_status] || s.flash_status) +
+        (s.flash_status === "flashing" && s.progress_pct >= 0 ? ` ${s.progress_pct}%` : "");
+      const fsBadge = `<span class="badge fs-${esc(s.flash_status)}">${esc(fsText)}</span>`;
+
+      const keysHtml = BUTTONS.map((name, i) => {
+        const bit = 1 << i;
+        const kcls = (s.buttons_down_mask & bit) ? "down" : (s.buttons_done_mask & bit) ? "done" : "";
+        const fin = (i === 7) ? "finish" : "";
+        return `<div class="key ${kcls} ${fin}">${name}</div>`;
+      }).join("");
+      const dotsHtml = [0,1,2].map(i => `<span class="dot ${i < s.mic_clicks ? 'hit' : ''}"></span>`).join("");
+      const pct = (s.flash_status === "flashing" || s.flash_status === "queued") && s.progress_pct >= 0
+        ? s.progress_pct
+        : (s.hold_percent > 0 ? s.hold_percent : (s.flash_status === "flashed" ? 100 : 0));
+      const barColor = s.flash_status === "flash_failed" ? "#dc2626"
+        : s.hold_percent > 0 ? "#facc15"
+        : s.flash_status === "flashed" ? "#16a34a" : "#22d3ee";
+      const sdVal = s.sd_result === "pass" ? (s.sd_capacity_mb >= 1024 ? `${Math.round(s.sd_capacity_mb/1024)}G RW` : `${s.sd_capacity_mb}M RW`) : esc(s.sd_reason || "插卡");
+      const audVal = s.audio_route === "headphone" ? `耳机:${esc((s.audio_channel||"L").trim())}` : s.audio_route === "speaker" ? "扬声器" : "待机";
+      const isActiveFlash = s.flash_status === "flashing" || s.flash_status === "queued" || s.reflash_pending;
+      const metaBits = [
+        s.baud_used ? `${s.baud_used} bps` : "",
+        s.retry_count > 0 ? `Hub重试#${s.retry_count}` : "",
+        s.install_action || "",
+      ].filter(Boolean).join(" · ");
+      const safeMac = esc(s.mac);
+
+      return `<div class="card ${cardCls}">
+        <div class="row">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span class="mac">#${String(s.number).padStart(2,'0')} · ${safeMac}</span>
+            ${presHtml}
+          </div>
+          <div class="badges">${fsBadge}${overallBadge(s)}</div>
+        </div>
+        <div class="msg">${esc(s.message)}</div>
+        ${s.last_error ? `<div class="errbox">原因：${esc(s.last_error)}</div>` : ""}
+        <div class="bar"><div style="width:${pct}%;background:${barColor}"></div></div>
+        ${s.flash_status === "flashed" && s.overall !== "already_activated" ? `
+        <div class="chips">
+          ${chipHtml("按键", s.buttons_result, `${s.button_count}/${s.button_total || 11}`)}
+          ${chipHtml("麦克风", s.mic_result, `${s.mic_clicks}/3 R:${s.mic_live_rms}`)}
+          ${chipHtml("MIDI", s.midi_result, s.midi_result === "pass" ? "LOOP OK" : "待回环")}
+          ${chipHtml("SD卡", s.sd_result, sdVal)}
+          ${chipHtml("电池", s.battery_result, `${Number(s.battery_voltage||0).toFixed(2)}V ${esc(s.battery_charge||'')}`)}
+          ${chipHtml("陀螺仪", s.imu_result, `${Number(s.imu_accel_g||0).toFixed(2)}g`)}
+          ${chipHtml("Wi-Fi", s.wifi_result, s.wifi_ap_count > 0 ? `${s.wifi_rssi}dB/${s.wifi_ap_count}` : "扫描中")}
+          ${chipHtml("音频", s.audio_route !== "off" ? "pass" : "", audVal)}
+        </div>
+        <div class="keys">${keysHtml}</div>
+        ` : ""}
+        <div class="subrow">
+          <span>${s.flash_status === "flashed" && s.overall !== "already_activated" ? `麦克敲击:<span class="dots">${dotsHtml}</span> · ` : ""}${esc(metaBits || (s.port || "-"))}</span>
+          <div class="actions">
+            ${isActiveFlash ? `<button class="danger" onclick="stopMac('${safeMac}')">停止烧录</button>` : ""}
+            <button class="warn" onclick="reflashMac('${safeMac}')">整机重新烧录</button>
+          </div>
+        </div>
+      </div>`;
+    }).join("");
+  }
+
+  document.getElementById("logPath").textContent = data.log_file || "";
+  const logs = data.logs || [];
+  const logEl = document.getElementById("logLines");
+  if (logs.length) {
+    const atBottom = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 36;
+    logEl.textContent = logs.map(e => `${e.ts} [${e.category}] ${e.mac ? '['+e.mac+'] ' : ''}${e.message}`).join("\n");
+    if (atBottom || logEl.scrollTop === 0) logEl.scrollTop = logEl.scrollHeight;
+  }
+}
+async function refresh() {
+  try { render(await api("/api/state")); } catch (e) {}
+}
+refresh();
+setInterval(refresh, 250);
+</script>
+</body>
+</html>

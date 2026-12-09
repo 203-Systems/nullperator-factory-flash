@@ -1,0 +1,6 @@
+key,type,encoding,value
+sys_update,namespace,,
+state,data,u64,4302307328
+launcher,namespace,,
+DDLB,data,u8,0
+bootToApp,data,u8,0
