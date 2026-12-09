@@ -36,14 +36,17 @@ type Runner struct {
 }
 
 func DetectRunner(exePath string) (*Runner, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	// PyInstaller onefile binaries + macOS XProtect / Windows Defender scans can take 8-20s on launch.
+	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, exePath, "version")
 	configureCommand(cmd)
 	out, err := cmd.CombinedOutput()
 	text := string(out)
 	if err != nil {
-		cmd2 := exec.CommandContext(ctx, exePath, "--version")
+		ctx2, cancel2 := context.WithTimeout(context.Background(), 35*time.Second)
+		defer cancel2()
+		cmd2 := exec.CommandContext(ctx2, exePath, "--version")
 		configureCommand(cmd2)
 		out2, err2 := cmd2.CombinedOutput()
 		if err2 != nil {
@@ -357,7 +360,7 @@ func (f *GuardedFlasher) ProbeAndVerify(ctx context.Context, expectedMAC string,
 			"--before", f.Runner.optVal("default_reset"),
 			"--after", f.Runner.optVal("no_reset"),
 			f.Runner.cmdName("flash_id"),
-		}, 18*time.Second, nil)
+		}, 35*time.Second, nil)
 		unlock()
 		*logs = append(*logs, fmt.Sprintf("[probe #%d port=%s rc=%d]\n%s\n", attempt+1, port, rc, out))
 		if ctx.Err() != nil {
@@ -406,7 +409,7 @@ func (f *GuardedFlasher) MatchesInstalled(ctx context.Context, port, expectedMAC
 		args = append(args, fmt.Sprintf("0x%x", img.Offset), img.Path)
 	}
 	unlock := f.lockPort(port)
-	rc, out, err := f.run(ctx, args, 45*time.Second, nil)
+	rc, out, err := f.run(ctx, args, 60*time.Second, nil)
 	unlock()
 	*logs = append(*logs, fmt.Sprintf("[verify_flash port=%s baud=%d rc=%d]\n%s\n", port, baud, rc, out))
 	if err != nil || rc != 0 {
@@ -568,7 +571,7 @@ func (f *GuardedFlasher) WatchdogReset(ctx context.Context, port, expectedMAC st
 		"--before", f.Runner.optVal("no_reset"),
 		"--after", f.Runner.optVal("watchdog_reset"),
 		f.Runner.cmdName("read_mac"),
-	}, 20*time.Second, nil)
+	}, 35*time.Second, nil)
 	unlock()
 	*logs = append(*logs, fmt.Sprintf("[watchdog_reset port=%s rc=%d]\n%s\n", port, rc, out))
 	if runErr != nil {

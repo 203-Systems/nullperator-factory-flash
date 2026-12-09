@@ -84,30 +84,58 @@ func Resolve(packageOverride, esptoolOverride string) (*Resolved, error) {
 		return nil, err
 	}
 
-	// 2. Locate or extract standalone esptool binary.
+	// 2. Locate or extract standalone esptool binary (cached by SHA-256 so Windows Defender scans only once).
 	esptoolPath := esptoolOverride
 	if esptoolPath == "" && len(embeddedEsptoolBin) > 0 {
-		d, derr := ensureTmp()
-		if derr != nil {
-			_ = pkg.Close()
-			return nil, derr
-		}
+		h1 := sha256.Sum256(embeddedEsptoolBin)
+		expectedHex := hex.EncodeToString(h1[:])
 		name := "esptool"
 		if runtime.GOOS == "windows" {
 			name = "esptool.exe"
 		}
-		dest := filepath.Join(d, name)
-		if err := os.WriteFile(dest, embeddedEsptoolBin, 0o755); err != nil {
-			_ = pkg.Close()
-			return nil, fmt.Errorf("extract embedded esptool: %w", err)
+		cacheDir := filepath.Join(os.TempDir(), "nullperator-esptool-"+expectedHex[:12])
+		dest := filepath.Join(cacheDir, name)
+		reusable := false
+		if existing, rerr := os.ReadFile(dest); rerr == nil && len(existing) == len(embeddedEsptoolBin) {
+			eh := sha256.Sum256(existing)
+			if hex.EncodeToString(eh[:]) == expectedHex {
+				reusable = true
+			}
 		}
-		// Verify extracted bytes match in-memory SHA-256.
-		h1 := sha256.Sum256(embeddedEsptoolBin)
-		written, _ := os.ReadFile(dest)
-		h2 := sha256.Sum256(written)
-		if hex.EncodeToString(h1[:]) != hex.EncodeToString(h2[:]) {
-			_ = pkg.Close()
-			return nil, fmt.Errorf("extracted esptool integrity check failed")
+		if !reusable {
+			if mkErr := os.MkdirAll(cacheDir, 0o755); mkErr != nil {
+				d, derr := ensureTmp()
+				if derr != nil {
+					_ = pkg.Close()
+					return nil, derr
+				}
+				dest = filepath.Join(d, name)
+			}
+			tmpDest := dest + fmt.Sprintf(".tmp.%d", os.Getpid())
+			if err := os.WriteFile(tmpDest, embeddedEsptoolBin, 0o755); err != nil {
+				_ = pkg.Close()
+				return nil, fmt.Errorf("extract embedded esptool: %w", err)
+			}
+			if err := os.Rename(tmpDest, dest); err != nil {
+				_ = os.Remove(tmpDest)
+				// Another process may have extracted it simultaneously; verify dest before failing.
+				if existing, rerr := os.ReadFile(dest); rerr != nil {
+					_ = pkg.Close()
+					return nil, fmt.Errorf("place embedded esptool: %w", err)
+				} else {
+					eh := sha256.Sum256(existing)
+					if hex.EncodeToString(eh[:]) != expectedHex {
+						_ = pkg.Close()
+						return nil, fmt.Errorf("extracted esptool integrity check failed")
+					}
+				}
+			}
+			written, _ := os.ReadFile(dest)
+			h2 := sha256.Sum256(written)
+			if hex.EncodeToString(h2[:]) != expectedHex {
+				_ = pkg.Close()
+				return nil, fmt.Errorf("extracted esptool integrity check failed")
+			}
 		}
 		esptoolPath = dest
 	}
