@@ -1,42 +1,72 @@
-// Package webui serves the embedded offline factory station web UI and local REST API.
+// Package webui serves the Neo-Minimalist dynamic compact-grid NullPerator factory HMI,
+// local REST API, real-time SSE stream, and RSA-3072 signed remote OTA updates.
 package webui
 
 import (
 	"context"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/http"
-	"os/exec"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
+	"nullperator-factory-tool/internal/pkgbundle"
+	"nullperator-factory-tool/internal/updater"
 	"nullperator-factory-tool/internal/worker"
 )
 
-//go:embed static/index.html
-var indexHTML []byte
+//go:embed static
+var staticFiles embed.FS
 
 type Server struct {
 	Controller *worker.BatchController
 	OnShutdown func()
+	AppVersion string
+	Updater    *updater.Client
 	srv        *http.Server
 	url        string
 }
 
-func New(ctrl *worker.BatchController, onShutdown func()) *Server {
+func New(ctrl *worker.BatchController, onShutdown func(), dataRoot, appVersion string) *Server {
+	if appVersion == "" {
+		appVersion = ctrl.CurrentPackage().Manifest.Firmware
+	}
+	var upd *updater.Client
+	if dataRoot != "" {
+		upd, _ = updater.New(filepath.Join(dataRoot, "update-cache"), appVersion)
+	}
 	return &Server{
 		Controller: ctrl,
 		OnShutdown: onShutdown,
+		AppVersion: appVersion,
+		Updater:    upd,
 	}
 }
 
 func (s *Server) Start(host string, port int) (string, error) {
+	sub, err := fs.Sub(staticFiles, "static")
+	if err != nil {
+		return "", err
+	}
+	fileSrv := http.FileServer(http.FS(sub))
+
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", s.handleIndex)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		fileSrv.ServeHTTP(w, r)
+	})
 	mux.HandleFunc("/api/ping", s.handlePing)
 	mux.HandleFunc("/api/state", s.handleState)
+	mux.HandleFunc("/api/events", s.handleEvents)
 	mux.HandleFunc("/api/logs", s.handleLogs)
 	mux.HandleFunc("/api/start", s.handleStart)
 	mux.HandleFunc("/api/stop", s.handleStop)
@@ -47,6 +77,10 @@ func (s *Server) Start(host string, port int) (string, error) {
 	mux.HandleFunc("/api/stop-flashing", s.handleStopFlashing)
 	mux.HandleFunc("/api/config", s.handleConfig)
 	mux.HandleFunc("/api/open-dir", s.handleOpenDir)
+	mux.HandleFunc("/api/updates/state", s.handleUpdateState)
+	mux.HandleFunc("/api/updates/check", s.handleUpdateCheck)
+	mux.HandleFunc("/api/updates/apply", s.handleUpdateApply)
+	mux.HandleFunc("/api/updates/apply-tool", s.handleUpdateApplyTool)
 	mux.HandleFunc("/api/shutdown", s.handleShutdown)
 
 	ln, err := net.Listen("tcp", fmt.Sprintf("%s:%d", host, port))
@@ -79,25 +113,9 @@ func writeJSON(w http.ResponseWriter, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/" {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write(indexHTML)
-}
-
-func (s *Server) handlePing(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, map[string]any{
-		"ok":       true,
-		"app":      "nullperator-factory-tool",
-		"firmware": s.Controller.Package.Manifest.Firmware,
-	})
-}
-
-func (s *Server) handleState(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) buildStatePayload() map[string]any {
 	c := s.Controller
+	pkg := c.CurrentPackage()
 	logFile := ""
 	var logs any = []any{}
 	if c.EventLog != nil {
@@ -137,7 +155,12 @@ func (s *Server) handleState(w http.ResponseWriter, _ *http.Request) {
 	if usbWarnings == nil {
 		usbWarnings = []string{}
 	}
-	writeJSON(w, map[string]any{
+	var upd any
+	if s.Updater != nil {
+		upd = s.Updater.Status()
+	}
+	return map[string]any{
+		"app_version":       s.AppVersion,
 		"platform":          fmt.Sprintf("%s/%s", runtime.GOOS, runtime.GOARCH),
 		"accepting":         c.Roster.IsAccepting(),
 		"force_reflash":     c.Roster.IsForceReflash(),
@@ -149,13 +172,58 @@ func (s *Server) handleState(w http.ResponseWriter, _ *http.Request) {
 		"reports":           reportsDir,
 		"log_file":          logFile,
 		"package": map[string]any{
-			"firmware": c.Package.Manifest.Firmware,
-			"launcher": c.Package.Manifest.LauncherRelease.Version,
-			"product":  c.Package.Manifest.ProductRelease.Version,
+			"firmware": pkg.Manifest.Firmware,
+			"launcher": pkg.Manifest.LauncherRelease.Version,
+			"product":  pkg.Manifest.ProductRelease.Version,
 		},
-		"slots": views,
-		"logs":  logs,
+		"slots":   views,
+		"logs":    logs,
+		"updates": upd,
+	}
+}
+
+func (s *Server) handlePing(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, map[string]any{
+		"ok":       true,
+		"app":      "nullperator-factory-tool",
+		"version":  s.AppVersion,
+		"firmware": s.Controller.CurrentPackage().Manifest.Firmware,
 	})
+}
+
+func (s *Server) handleState(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, s.buildStatePayload())
+}
+
+func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+
+	push := func() {
+		raw, err := json.Marshal(s.buildStatePayload())
+		if err != nil {
+			return
+		}
+		_, _ = fmt.Fprintf(w, "data: %s\n\n", raw)
+		flusher.Flush()
+	}
+	push()
+	ticker := time.NewTicker(400 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-ticker.C:
+			push()
+		}
+	}
 }
 
 func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
@@ -250,6 +318,65 @@ func (s *Server) handleOpenDir(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"ok": dir != "", "dir": dir})
 }
 
+func (s *Server) handleUpdateState(w http.ResponseWriter, _ *http.Request) {
+	if s.Updater == nil {
+		writeJSON(w, map[string]any{"error": "updater unavailable"})
+		return
+	}
+	writeJSON(w, s.Updater.Status())
+}
+
+func (s *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
+	if s.Updater == nil {
+		writeJSON(w, map[string]any{"ok": false, "error": "更新客户端未初始化"})
+		return
+	}
+	st, err := s.Updater.Check(r.Context())
+	if err != nil {
+		writeJSON(w, map[string]any{"ok": false, "error": err.Error(), "status": st})
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "status": st})
+}
+
+func (s *Server) handleUpdateApply(w http.ResponseWriter, r *http.Request) {
+	if s.Updater == nil {
+		writeJSON(w, map[string]any{"ok": false, "error": "更新客户端未初始化"})
+		return
+	}
+	zipPath, rev, err := s.Updater.DownloadFirmwarePackage(r.Context())
+	if err != nil {
+		writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	newPkg, err := pkgbundle.LoadFromFile(zipPath)
+	if err != nil {
+		writeJSON(w, map[string]any{"ok": false, "error": "固件包校验失败：" + err.Error()})
+		return
+	}
+	s.Controller.SwapPackage(newPkg)
+	writeJSON(w, map[string]any{
+		"ok":      true,
+		"rev":     rev,
+		"status":  s.Updater.Status(),
+		"message": fmt.Sprintf("已热切换至签名固件包 R%d（工测 v%s）", rev, newPkg.Manifest.Firmware),
+	})
+}
+
+func (s *Server) handleUpdateApplyTool(w http.ResponseWriter, r *http.Request) {
+	if s.Updater == nil {
+		writeJSON(w, map[string]any{"ok": false, "error": "更新客户端未初始化"})
+		return
+	}
+	p, ver, err := s.Updater.DownloadDesktop(r.Context())
+	if err != nil {
+		writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	OpenPath(filepath.Dir(p))
+	writeJSON(w, map[string]any{"ok": true, "path": p, "version": ver, "status": s.Updater.Status()})
+}
+
 func (s *Server) handleShutdown(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, map[string]any{"ok": true})
 	if s.OnShutdown != nil {
@@ -257,27 +384,5 @@ func (s *Server) handleShutdown(w http.ResponseWriter, _ *http.Request) {
 			time.Sleep(150 * time.Millisecond)
 			s.OnShutdown()
 		}()
-	}
-}
-
-func OpenBrowser(url string) {
-	switch runtime.GOOS {
-	case "darwin":
-		_ = exec.Command("open", url).Start()
-	case "windows":
-		_ = exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
-	default:
-		_ = exec.Command("xdg-open", url).Start()
-	}
-}
-
-func OpenPath(dir string) {
-	switch runtime.GOOS {
-	case "darwin":
-		_ = exec.Command("open", dir).Start()
-	case "windows":
-		_ = exec.Command("explorer", dir).Start()
-	default:
-		_ = exec.Command("xdg-open", dir).Start()
 	}
 }

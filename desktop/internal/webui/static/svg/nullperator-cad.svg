@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -8 112.0 187.7"><g class="np-top-jacks">
+  <rect data-part="jack_left" x="5.92" y="-4.5" width="24.49" height="6.0" rx="1.2" fill="var(--card)" stroke="currentColor" stroke-width="0.9"/>
+  <rect data-part="jack_mid" x="37.76" y="-4.5" width="24.49" height="6.0" rx="1.2" fill="var(--card)" stroke="currentColor" stroke-width="0.9"/>
+  <rect data-part="jack_right" x="69.59" y="-4.5" width="24.49" height="6.0" rx="1.2" fill="var(--card)" stroke="currentColor" stroke-width="0.9"/>
+</g>
+<rect data-part="sdcard" x="14.5" y="170.32" width="18.0" height="4.4" rx="1.0" fill="var(--card)" stroke="currentColor" stroke-opacity="0.7" stroke-width="0.75"/>
+<rect data-part="usbc" x="36.97" y="170.22" width="26.06" height="5.5" rx="1.5" fill="var(--card)" stroke="currentColor" stroke-width="0.9"/>
+<rect data-part="func_btn" x="68.5" y="170.32" width="17.0" height="4.4" rx="1.0" fill="var(--card)" stroke="currentColor" stroke-opacity="0.7" stroke-width="0.75"/>
+<rect x="0" y="0" width="100.00" height="171.72" rx="4.2" fill="var(--bg)" stroke="currentColor" stroke-width="1.35"/>
+<rect x="3.35" y="3.38" width="93.29" height="163.21" rx="2.6" fill="var(--card)" stroke="currentColor" stroke-opacity="0.38" stroke-width="0.7"/>
+<g class="np-pcb-traces" fill="none" stroke="currentColor" stroke-opacity="0.18" stroke-width="0.65" stroke-linejoin="round">
+  <path d="M 55.8 96 L 51.8 116 L 55.8 142 L 50.8 156"/>
+  <path d="M 57.3 96 L 53.3 116 L 57.3 142 L 52.3 156"/>
+  <path d="M 58.7 96 L 54.7 116 L 58.7 142 L 53.7 156"/>
+  <path d="M 60.2 96 L 56.2 116 L 60.2 142 L 55.2 156"/>
+  <circle cx="91.5" cy="98" r="0.65" fill="currentColor" fill-opacity="0.18" stroke="none"/>
+  <circle cx="91.5" cy="103" r="0.65" fill="currentColor" fill-opacity="0.18" stroke="none"/>
+  <circle cx="91.5" cy="108" r="0.65" fill="currentColor" fill-opacity="0.18" stroke="none"/>
+  <circle cx="91.5" cy="113" r="0.65" fill="currentColor" fill-opacity="0.18" stroke="none"/>
+  <circle cx="91.5" cy="118" r="0.65" fill="currentColor" fill-opacity="0.18" stroke="none"/>
+  <circle cx="91.5" cy="123" r="0.65" fill="currentColor" fill-opacity="0.18" stroke="none"/>
+  <circle cx="91.5" cy="128" r="0.65" fill="currentColor" fill-opacity="0.18" stroke="none"/>
+  <circle cx="91.5" cy="133" r="0.65" fill="currentColor" fill-opacity="0.18" stroke="none"/>
+  <circle cx="91.5" cy="138" r="0.65" fill="currentColor" fill-opacity="0.18" stroke="none"/>
+  <circle cx="91.5" cy="143" r="0.65" fill="currentColor" fill-opacity="0.18" stroke="none"/>
+  <circle cx="91.5" cy="148" r="0.65" fill="currentColor" fill-opacity="0.18" stroke="none"/>
+</g>
+<g class="np-holes" fill="none" stroke="currentColor" stroke-opacity="0.40">
+  <circle cx="9.10" cy="160.82" r="5.04" stroke-width="0.55"/>
+  <circle cx="9.10" cy="160.82" r="3.21" stroke-width="0.7"/>
+  <circle cx="90.87" cy="160.82" r="5.04" stroke-width="0.55"/>
+  <circle cx="90.87" cy="160.82" r="3.21" stroke-width="0.7"/>
+  <circle cx="33.94" cy="9.13" r="5.04" stroke-width="0.55"/>
+  <circle cx="33.94" cy="9.13" r="3.21" stroke-width="0.7"/>
+  <circle cx="66.06" cy="9.13" r="5.04" stroke-width="0.55"/>
+  <circle cx="66.06" cy="9.13" r="3.21" stroke-width="0.7"/>
+</g>
+<rect data-part="display_glass" x="4.23" y="3.97" width="91.55" height="97.90" rx="2.0" fill="var(--bg)" stroke="currentColor" stroke-width="1.05"/>
+<rect data-part="display_active" x="9.59" y="9.71" width="80.82" height="80.82" rx="0.8" fill="var(--panel)" stroke="currentColor" stroke-opacity="0.55" stroke-width="0.65"/>
+<rect data-part="microphone" x="47.30" y="105.76" width="5.39" height="8.02" rx="0.8" fill="var(--bg)" stroke="currentColor" stroke-width="0.8"/><circle cx="50.00" cy="109.77" r="1.15" fill="currentColor" fill-opacity="0.65"/>
+<g class="np-switches">
+  <g data-key="left">
+    <rect x="9.40" y="120.70" width="13.56" height="9.62" rx="1.2" fill="var(--bg)" stroke="currentColor" stroke-width="0.85"/>
+    <circle cx="16.18" cy="125.51" r="2.77" fill="var(--card)" stroke="currentColor" stroke-width="0.75"/>
+  </g>
+  <g data-key="right">
+    <rect x="32.14" y="121.28" width="13.56" height="9.62" rx="1.2" fill="var(--bg)" stroke="currentColor" stroke-width="0.85"/>
+    <circle cx="38.92" cy="126.09" r="2.77" fill="var(--card)" stroke="currentColor" stroke-width="0.75"/>
+  </g>
+  <g data-key="up">
+    <rect x="20.48" y="109.62" width="13.56" height="9.62" rx="1.2" fill="var(--bg)" stroke="currentColor" stroke-width="0.85"/>
+    <circle cx="27.26" cy="114.43" r="2.77" fill="var(--card)" stroke="currentColor" stroke-width="0.75"/>
+  </g>
+  <g data-key="down">
+    <rect x="21.06" y="132.36" width="13.56" height="9.62" rx="1.2" fill="var(--bg)" stroke="currentColor" stroke-width="0.85"/>
+    <circle cx="27.84" cy="137.17" r="2.77" fill="var(--card)" stroke="currentColor" stroke-width="0.75"/>
+  </g>
+  <g data-key="b">
+    <rect x="59.84" y="129.74" width="13.56" height="9.62" rx="1.2" fill="var(--bg)" stroke="currentColor" stroke-width="0.85"/>
+    <circle cx="66.62" cy="134.55" r="2.77" fill="var(--card)" stroke="currentColor" stroke-width="0.75"/>
+  </g>
+  <g data-key="a">
+    <rect x="74.42" y="115.16" width="13.56" height="9.62" rx="1.2" fill="var(--bg)" stroke="currentColor" stroke-width="0.85"/>
+    <circle cx="81.20" cy="119.97" r="2.77" fill="var(--card)" stroke="currentColor" stroke-width="0.75"/>
+  </g>
+  <g data-key="select">
+    <rect x="31.12" y="154.23" width="13.56" height="9.62" rx="1.2" fill="var(--bg)" stroke="currentColor" stroke-width="0.85"/>
+    <circle cx="37.90" cy="159.04" r="2.77" fill="var(--card)" stroke="currentColor" stroke-width="0.75"/>
+  </g>
+  <g data-key="start">
+    <rect x="55.17" y="154.23" width="13.56" height="9.62" rx="1.2" fill="var(--bg)" stroke="currentColor" stroke-width="0.85"/>
+    <circle cx="61.95" cy="159.04" r="2.77" fill="var(--card)" stroke="currentColor" stroke-width="0.75"/>
+  </g>
+</g>
+<g class="cad-overlay"></g></svg>

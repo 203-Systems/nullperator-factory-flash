@@ -399,3 +399,92 @@ exit 1
 	}
 	t.Fatalf("expected auto-replug recovery to flash cleanly on /dev/cu.hub_good, got %+v", ctrl.Views())
 }
+
+func TestStopAcceptingImmediateRestartWithoutUnplug(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell mock esptool runs on Unix hosts")
+	}
+	dir := t.TempDir()
+	pkg := makeTestPkg(t, dir)
+	defer pkg.Close()
+	logStore, _ := eventlog.New(filepath.Join(dir, "logs"), 100)
+	rep, _ := protocol.NewReportWriter(filepath.Join(dir, "reports"))
+
+	script := filepath.Join(dir, "stop-restart-esptool.sh")
+	body := `#!/bin/sh
+case "$*" in
+  *flash-id*)
+    echo "MAC: dd:dd:dd:dd:dd:01"
+    echo "Detected flash size: 16MB"
+    exit 0
+    ;;
+  *verify-flash*)
+    exit 1
+    ;;
+  *write-flash*)
+    echo "Hash of data verified."
+    exit 0
+    ;;
+  *read-mac*)
+    echo "MAC: dd:dd:dd:dd:dd:01"
+    exit 0
+    ;;
+esac
+exit 1
+`
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	fl := flasher.New(&flasher.Runner{ExePath: script, V5Style: true}, 921600)
+	ctrl := NewBatchController(pkg, fl, rep, logStore)
+	defer ctrl.Shutdown()
+
+	// Board stays continuously plugged into the exact same USB port throughout!
+	ctrl.ScanFunc = func(_, _ int) usb.Snapshot {
+		return usb.Snapshot{
+			EspSerial: []usb.SerialDevice{
+				{MAC: "dddddddddd01", Port: "/dev/cu.hub_fixed", VID: usb.EspressifVID, PID: usb.Esp32S3JtagPID},
+			},
+			ProductMACs: map[string]bool{},
+		}
+	}
+	ctrl.Roster.Start(false)
+	ctrl.PollOnce()
+
+	deadline := time.Now().Add(6 * time.Second)
+	for time.Now().Before(deadline) {
+		vs := ctrl.Views()
+		if len(vs) == 1 && vs[0].FlashStatus == FlashStatusFlashed {
+			break
+		}
+		time.Sleep(40 * time.Millisecond)
+	}
+	if vs := ctrl.Views(); len(vs) != 1 || vs[0].FlashStatus != FlashStatusFlashed {
+		t.Fatalf("expected initial flash to complete, got %+v", vs)
+	}
+
+	// Operator clicks StopAccepting WITHOUT unplugging USB -> non-flashing slot immediately releases!
+	ctrl.StopAccepting()
+	if ctrl.Roster.IsAccepting() {
+		t.Fatalf("expected accepting=false immediately after StopAccepting")
+	}
+	if vs := ctrl.Views(); len(vs) != 0 {
+		t.Fatalf("expected non-flashing worker to release immediately without USB unplug, got %+v", vs)
+	}
+
+	// Operator switches to reflash and clicks Start WITHOUT unplugging USB -> immediately re-flashes!
+	ctrl.Roster.Start(true)
+	ctrl.SetMode("reflash")
+	ctrl.PollOnce()
+
+	deadline = time.Now().Add(6 * time.Second)
+	for time.Now().Before(deadline) {
+		vs := ctrl.Views()
+		if len(vs) == 1 && vs[0].FlashStatus == FlashStatusFlashed && vs[0].InstallAction == "reflashed" {
+			return
+		}
+		time.Sleep(40 * time.Millisecond)
+	}
+	t.Fatalf("expected immediate reflash after StopAccepting without USB unplug, got %+v", ctrl.Views())
+}

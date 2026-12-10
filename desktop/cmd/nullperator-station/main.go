@@ -20,6 +20,8 @@ import (
 	"nullperator-factory-tool/internal/worker"
 )
 
+var appVersion = "1.3.0"
+
 func defaultDataRoot() string {
 	if runtime.GOOS == "windows" {
 		if base := os.Getenv("LOCALAPPDATA"); base != "" {
@@ -152,7 +154,7 @@ func main() {
 		case quitCh <- struct{}{}:
 		default:
 		}
-	})
+	}, dataRoot, appVersion)
 	url, err := srv.Start(*hostFlag, *portFlag)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Web 工位启动失败: %v\n", err)

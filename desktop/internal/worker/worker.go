@@ -697,17 +697,58 @@ func NewBatchController(pkg *pkgbundle.FactoryPackage, fl *flasher.GuardedFlashe
 	}
 }
 
+func (c *BatchController) CurrentPackage() *pkgbundle.FactoryPackage {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.Package
+}
+
+// SwapPackage atomically activates a verified OTA factory package for all subsequent boards.
+func (c *BatchController) SwapPackage(pkg *pkgbundle.FactoryPackage) {
+	if pkg == nil {
+		return
+	}
+	c.mu.Lock()
+	c.Package = pkg
+	c.mu.Unlock()
+	if c.EventLog != nil {
+		c.EventLog.Record("STATION", "", fmt.Sprintf("已热切换线上签名固件包：工测 v%s · Launcher %s · 主固件 %s",
+			pkg.Manifest.Firmware, pkg.Manifest.LauncherRelease.Version, pkg.Manifest.ProductRelease.Version), nil)
+	}
+}
+
 func (c *BatchController) StartBatch(mode string) {
 	if mode != "auto" && mode != "reflash" && mode != "connect" {
 		mode = "auto"
 	}
 	c.mu.Lock()
 	c.mode = mode
+	pkg := c.Package
+	// If switching into clean reflash while already-finished or stopped units remain plugged in,
+	// immediately release non-flashing workers so no physical USB unplug is required.
+	var toStop []*DeviceWorker
+	var toRelease []string
+	if mode == "reflash" {
+		for mac, w := range c.workers {
+			v := w.View()
+			if v.FlashStatus != FlashStatusFlashing {
+				toStop = append(toStop, w)
+				toRelease = append(toRelease, mac)
+				delete(c.workers, mac)
+			}
+		}
+	}
 	c.mu.Unlock()
+	for _, w := range toStop {
+		w.StopAndWait(2 * time.Second)
+	}
+	for _, mac := range toRelease {
+		c.Roster.Release(mac)
+	}
 	c.Roster.Start(mode == "reflash")
 	if c.EventLog != nil {
 		c.EventLog.Record("STATION", "", fmt.Sprintf("开启自动 USB 接入监听（模式=%s，并发=%d，Hub断线重插续刷=%v，工测 v%s）",
-			mode, c.Flasher.MaxConcurrent(), c.AutoRetryReplug(), c.Package.Manifest.Firmware), nil)
+			mode, c.Flasher.MaxConcurrent(), c.AutoRetryReplug(), pkg.Manifest.Firmware), nil)
 	}
 	if c.running.CompareAndSwap(false, true) {
 		go c.pollLoop()
@@ -716,8 +757,41 @@ func (c *BatchController) StartBatch(mode string) {
 
 func (c *BatchController) StopAccepting() {
 	c.Roster.Stop()
+	c.mu.Lock()
+	var toStop []*DeviceWorker
+	var releasedMACs []string
+	flashingCount := 0
+	for mac, w := range c.workers {
+		v := w.View()
+		if v.FlashStatus == FlashStatusFlashing {
+			flashingCount++
+			continue
+		}
+		toStop = append(toStop, w)
+		releasedMACs = append(releasedMACs, mac)
+		delete(c.workers, mac)
+		delete(c.offlineSince, mac)
+	}
+	for mac, st := range c.staticSlots {
+		if st.Phase == "stopped" || st.Phase == "waiting_replug" {
+			delete(c.staticSlots, mac)
+			releasedMACs = append(releasedMACs, mac)
+		}
+	}
+	c.mu.Unlock()
+
+	for _, w := range toStop {
+		w.StopAndWait(2 * time.Second)
+	}
+	for _, mac := range releasedMACs {
+		c.Roster.Release(mac)
+	}
 	if c.EventLog != nil {
-		c.EventLog.Record("STATION", "", "已暂停接收新设备接入（进行中的任务可继续完成或手动停止）", nil)
+		if flashingCount > 0 {
+			c.EventLog.Record("STATION", "", fmt.Sprintf("已立即停止接入并释放 %d 台非烧录设备（%d 台写入中将安全收尾，可免拔线直接重新开始）", len(toStop), flashingCount), nil)
+		} else {
+			c.EventLog.Record("STATION", "", fmt.Sprintf("已立即停止接入并释放 %d 台设备（无需拔掉 USB，点击开始即可重新接入）", len(toStop)), nil)
+		}
 	}
 }
 
@@ -922,7 +996,8 @@ func (c *BatchController) PollOnce() {
 	if scan == nil {
 		scan = usb.Scan
 	}
-	snap := scan(c.Package.ProductUSBVid(), c.Package.ProductUSBPid())
+	pkg := c.CurrentPackage()
+	snap := scan(pkg.ProductUSBVid(), pkg.ProductUSBPid())
 	now := time.Now()
 
 	// Preserve existing presence snapshot on transient OS USB enumeration timeouts/errors.

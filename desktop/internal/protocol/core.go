@@ -81,6 +81,18 @@ func (r *BatchRoster) Stop() {
 	r.Accepting = false
 }
 
+// Release forgets the active slot reservation for mac (preserving its permanent slot number)
+// so a subsequent Start() can immediately re-accept the still-plugged-in board without physical unplug.
+func (r *BatchRoster) Release(mac string) {
+	if mac == "" {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.slots, mac)
+	delete(r.pendingRetry, mac)
+}
+
 func (r *BatchRoster) ensureNumberLocked(mac string) int {
 	if n, ok := r.numbers[mac]; ok {
 		return n

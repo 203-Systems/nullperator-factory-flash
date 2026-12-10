@@ -194,17 +194,36 @@ func (f *GuardedFlasher) MaxConcurrent() int {
 	return f.maxConcurrent
 }
 
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
 func (f *GuardedFlasher) acquireFlashSlot(ctx context.Context) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	// Wake waiter immediately if context is canceled while queued.
-	stopWake := context.AfterFunc(ctx, func() {
-		f.mu.Lock()
-		f.slotCond.Broadcast()
-		f.mu.Unlock()
-	})
-	defer stopWake()
+	// Wake waiter immediately if context is canceled while queued (Go 1.20 compatible).
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		select {
+		case <-ctx.Done():
+			f.mu.Lock()
+			f.slotCond.Broadcast()
+			f.mu.Unlock()
+		case <-done:
+		}
+	}()
 
 	for f.activeFlashes >= f.maxConcurrent {
 		if ctx.Err() != nil {
@@ -460,7 +479,7 @@ func (f *GuardedFlasher) WriteAllImages(ctx context.Context, port, expectedMAC s
 		}
 		if m := pctRe.FindStringSubmatch(line); len(m) >= 2 && progress != nil {
 			filePct, _ := strconv.ParseFloat(m[1], 64)
-			overall := int((float64(writtenFiles) + filePct/100.0) / float64(max(1, len(pkg.Images))) * 100.0)
+			overall := int((float64(writtenFiles) + filePct/100.0) / float64(maxInt(1, len(pkg.Images))) * 100.0)
 			if overall > 99 {
 				overall = 99
 			}
@@ -471,7 +490,7 @@ func (f *GuardedFlasher) WriteAllImages(ctx context.Context, port, expectedMAC s
 					prefix = fmt.Sprintf("Hub重试#%d · ", retryCount)
 				}
 				progress(ProgressInfo{
-					Message:    fmt.Sprintf("%s正在烧录 (%d/%d) %d%% @ %d", prefix, min(writtenFiles+1, len(pkg.Images)), len(pkg.Images), overall, baud),
+					Message:    fmt.Sprintf("%s正在烧录 (%d/%d) %d%% @ %d", prefix, minInt(writtenFiles+1, len(pkg.Images)), len(pkg.Images), overall, baud),
 					Percent:    overall,
 					RetryCount: retryCount,
 					Baud:       baud,
